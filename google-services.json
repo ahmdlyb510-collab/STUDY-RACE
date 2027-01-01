@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "889287287333",
+    "project_id": "study-race-123",
+    "storage_bucket": "study-race-123.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:889287287333:android:8c3ef065e8c853f35615cc",
+        "android_client_info": {
+          "package_name": "com.study.race.study_race"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD_zGmyXuO_qVmfN3wvNYi0S9tG69gst68"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
