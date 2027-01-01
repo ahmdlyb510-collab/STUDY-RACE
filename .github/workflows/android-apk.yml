@@ -5,6 +5,9 @@ on:
     branches: [ main ]
 permissions:
   contents: read
+concurrency:
+  group: study-race-android-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -13,6 +16,16 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+      - name: Cache Gradle and Dart dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.pub-cache
+          key: study-race-${{ runner.os }}-${{ hashFiles('pubspec.lock', 'pubspec.yaml', 'android/**') }}
+          restore-keys: |
+            study-race-${{ runner.os }}-
       - run: flutter create . --platforms android --org com.study.race --project-name study_race
       - name: Configure Firebase for Android
         run: |
@@ -73,7 +86,30 @@ jobs:
           XML
           sed -i 's|android:icon="@mipmap/ic_launcher"|android:icon="@mipmap/ic_launcher"|' android/app/src/main/AndroidManifest.xml
       - run: flutter pub get
-      - run: flutter build apk --release
+      - name: Build release APK with retry for Maven rate limits
+        shell: bash
+        run: |
+          for attempt in 1 2 3 4; do
+            log_file="$(mktemp)"
+            set +e
+            flutter build apk --release 2>&1 | tee "$log_file"
+            build_status=${PIPESTATUS[0]}
+            set -e
+            if [ "$build_status" -eq 0 ]; then
+              rm -f "$log_file"
+              exit 0
+            fi
+            if grep -Eqi '429|Too Many Requests|Could not GET|Could not resolve all artifacts|temporarily unavailable' "$log_file" && [ "$attempt" -lt 4 ]; then
+              delay=$((attempt * 30))
+              echo "Maven repository appears rate-limited. Retry $((attempt + 1))/4 in ${delay}s."
+              rm -f "$log_file"
+              sleep "$delay"
+            else
+              rm -f "$log_file"
+              exit "$build_status"
+            fi
+          done
+          exit 1
       - uses: actions/upload-artifact@v4
         with:
           name: STUDY-RACE-android
