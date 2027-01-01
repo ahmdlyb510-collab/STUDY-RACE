@@ -162,7 +162,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     return level;
   }
   int get currentLevel => levelForPoints(points);
-  String get titleForLevel(int level) => rankTitles[(level - 1).clamp(0, 99)];
+  String get titleForLevel(int level) => rankTitles[(level - 1).clamp(0, 99).toInt()];
   String get currentTitle => titleForLevel(currentLevel);
   static const products = <Map<String, dynamic>>[
     {'id': 'violet', 'title': 'الثيم البنفسجي', 'price': 0, 'color': 0xFF7257F5, 'icon': Icons.auto_awesome},
