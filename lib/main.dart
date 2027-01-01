@@ -634,7 +634,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   final mine = row['uid'] == user.uid;
                   final uid = row['uid'] as String;
                   final playerLevel = levelForPoints(lifetimePoints[uid] ?? ((row['seconds'] as int) ~/ 600));
-                  final profileData = profileSnapshot.data?.docs.where((doc) => doc.id == uid).map((doc) => doc.data()).firstOrNull ?? <String, dynamic>{};
+                  Map<String, dynamic> profileData = <String, dynamic>{};
+                  for (final profileDoc in profileSnapshot.data?.docs ?? <QueryDocumentSnapshot<Map<String, dynamic>>>[]) {
+                    if (profileDoc.id == uid) {
+                      profileData = profileDoc.data();
+                      break;
+                    }
+                  }
                   final badges = achievementBadges(profileData).take(3).toList();
                   return panel(child: Row(children: [
                     SizedBox(width: 42, child: Text(medal, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold))),
