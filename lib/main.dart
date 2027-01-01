@@ -57,7 +57,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   void beep() { if (soundOn) SystemSound.play(SystemSoundType.click); HapticFeedback.selectionClick(); }
   String fmt(int v) {
     final h = v ~/ 3600, m = (v % 3600) ~/ 60, s = v % 60;
-    return '\${h.toString().padLeft(2,'0')}:\${m.toString().padLeft(2,'0')}:\${s.toString().padLeft(2,'0')}';
+    return '${h.toString().padLeft(2,'0')}:${m.toString().padLeft(2,'0')}:${s.toString().padLeft(2,'0')}';
   }
   void start() {
     if (running) return;
@@ -159,7 +159,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         const CircleAvatar(radius: 32, backgroundColor: Color(0xFFEDE9FF), child: Icon(Icons.person, color: violet, size: 34)),
         const SizedBox(height: 10),
         const Text('YOUSEF 🔨', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
-        Text('وقت المذاكرة في \${period}', style: const TextStyle(color: Colors.black54)),
+        Text('وقت المذاكرة في ${period}', style: const TextStyle(color: Colors.black54)),
         const SizedBox(height: 8),
         Text(fmt(score), style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800, color: violet)),
       ])),
