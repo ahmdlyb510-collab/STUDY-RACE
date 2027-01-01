@@ -131,6 +131,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Future<void> completeFocus() async {
     await pause();
     if (!mounted) return;
+    setState(() => baseSeconds = 0);
+    await persist();
     final parts = mode.split(' + ');
     final rest = parts.length == 2 ? parts[1] : '5';
     await showDialog<void>(
