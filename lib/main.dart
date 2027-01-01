@@ -9,7 +9,6 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:firebase_storage/firebase_storage.dart';
 import 'package:image_picker/image_picker.dart';
 
 Future<void> main() async {
@@ -19,6 +18,18 @@ Future<void> main() async {
   runApp(const StudyRaceApp());
 }
 const ink = Color(0xFF10182B), violet = Color(0xFF7257F5), mint = Color(0xFF35D6B0);
+
+ImageProvider<Object>? profileImageProvider(String? value) {
+  if (value == null || value.isEmpty) return null;
+  if (value.startsWith('data:image/')) {
+    try {
+      final comma = value.indexOf(',');
+      if (comma < 0) return null;
+      return MemoryImage(base64Decode(value.substring(comma + 1)));
+    } catch (_) { return null; }
+  }
+  return NetworkImage(value);
+}
 
 class StudyRaceApp extends StatelessWidget {
   const StudyRaceApp({super.key});
@@ -717,15 +728,26 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;
     try {
-      final picked = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 82, maxWidth: 900);
+      final picked = await ImagePicker().pickImage(
+        source: ImageSource.gallery, imageQuality: 30, maxWidth: 360, maxHeight: 360);
       if (picked == null) return;
-      final ref = FirebaseStorage.instance.ref('profile_photos/${user.uid}.jpg');
-      await ref.putData(await picked.readAsBytes(), SettableMetadata(contentType: 'image/jpeg'));
-      final url = await ref.getDownloadURL();
-      await FirebaseFirestore.instance.collection('profiles').doc(user.uid).set({'uid': user.uid, 'photoUrl': url, 'updatedAt': FieldValue.serverTimestamp()}, SetOptions(merge: true));
-      if (mounted) setState(() => profilePhotoUrl = url);
-    } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذر رفع الصورة. فعّل Firebase Storage وقواعده أولًا.')));
+      final bytes = await picked.readAsBytes();
+      // Firestore document limit is 1 MiB; keep the raw JPEG comfortably below it.
+      if (bytes.length > 500000) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('الصورة كبيرة. اختر صورة أصغر وحاول مرة أخرى.')));
+        return;
+      }
+      final dataUrl = 'data:image/jpeg;base64,${base64Encode(bytes)}';
+      await FirebaseFirestore.instance.collection('profiles').doc(user.uid).set({
+        'uid': user.uid, 'photoUrl': dataUrl, 'updatedAt': FieldValue.serverTimestamp()
+      }, SetOptions(merge: true));
+      if (mounted) setState(() => profilePhotoUrl = dataUrl);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تم تغيير صورة الملف الشخصي بنجاح!')));
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('تعذر حفظ الصورة في Firestore: $error')));
     }
   }
 
@@ -989,7 +1011,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   final shownName = (profileData['displayName'] as String?)?.trim();
                   final gold = place == 1;
                   return Card(color: gold ? const Color(0xFFFFF4CF) : Colors.white, elevation: gold ? 2 : 0, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22), side: BorderSide(color: gold ? const Color(0xFFE6B82E) : Colors.transparent, width: gold ? 2 : 0)), child: Padding(padding: const EdgeInsets.all(14), child: Row(children: [
-                    CircleAvatar(radius: 25, backgroundColor: gold ? const Color(0xFFFFD75E) : const Color(0xFFEDE9FF), backgroundImage: photo != null && photo.isNotEmpty ? NetworkImage(photo) : null, child: photo == null || photo.isEmpty ? Icon(Icons.person, color: gold ? const Color(0xFF8A5A00) : violet) : null),
+                    CircleAvatar(radius: 25, backgroundColor: gold ? const Color(0xFFFFD75E) : const Color(0xFFEDE9FF), backgroundImage: profileImageProvider(photo), child: photo == null || photo.isEmpty ? Icon(Icons.person, color: gold ? const Color(0xFF8A5A00) : violet) : null),
                     const SizedBox(width: 10),
                     SizedBox(width: 34, child: Text(medal, style: TextStyle(fontSize: gold ? 24 : 20, fontWeight: FontWeight.bold, color: gold ? const Color(0xFF9A6800) : ink))),
                     Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -1113,7 +1135,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final user = FirebaseAuth.instance.currentUser;
     return ListView(padding: const EdgeInsets.all(18), children: [
     panel(child: Column(children: [
-      GestureDetector(onTap: user == null ? null : changeProfilePhoto, child: Stack(alignment: Alignment.bottomRight, children: [CircleAvatar(radius: 48, backgroundColor: accent.withOpacity(.13), backgroundImage: (profilePhotoUrl ?? user?.photoURL) != null ? NetworkImage(profilePhotoUrl ?? user!.photoURL!) : null, child: (profilePhotoUrl ?? user?.photoURL) == null ? Icon(Icons.person, size: 48, color: accent) : null), if (user != null) const CircleAvatar(radius: 15, backgroundColor: violet, child: Icon(Icons.camera_alt, size: 16, color: Colors.white))])),
+      GestureDetector(onTap: user == null ? null : changeProfilePhoto, child: Stack(alignment: Alignment.bottomRight, children: [CircleAvatar(radius: 48, backgroundColor: accent.withOpacity(.13), backgroundImage: profileImageProvider(profilePhotoUrl ?? user?.photoURL), child: (profilePhotoUrl ?? user?.photoURL) == null ? Icon(Icons.person, size: 48, color: accent) : null), if (user != null) const CircleAvatar(radius: 15, backgroundColor: violet, child: Icon(Icons.camera_alt, size: 16, color: Colors.white))])),
       const SizedBox(height: 12),
       Text(displayName.isEmpty ? (user?.displayName ?? username) : displayName, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
       Text('@$username${username.toUpperCase() == 'YOUSEF' ? ' 🔨' : ''}', style: const TextStyle(color: Colors.black54)),
