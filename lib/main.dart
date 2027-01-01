@@ -48,7 +48,25 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   final modes = ['25 + 5', '30 + 5', '50 + 10', '90 + 15', 'مخصص'];
   int get elapsed => running && startedAt != null ? baseSeconds + (DateTime.now().millisecondsSinceEpoch - startedAt!) ~/ 1000 : baseSeconds;
   int get earnedPoints => (totalSeconds + (running ? elapsed - baseSeconds : 0)) ~/ 600;
-  int get points => (earnedPoints - spentPoints).clamp(0, 1 << 30).toInt();
+  int get points => earnedPoints;
+  static const titleLevels = <Map<String, Object>>[
+    {'name': 'مبتدئ', 'points': 0, 'icon': Icons.flag_rounded},
+    {'name': 'طالب مجتهد', 'points': 10, 'icon': Icons.menu_book_rounded},
+    {'name': 'صائد الساعات', 'points': 30, 'icon': Icons.schedule_rounded},
+    {'name': 'فارس التركيز', 'points': 60, 'icon': Icons.bolt_rounded},
+    {'name': 'بطل الانضباط', 'points': 100, 'icon': Icons.military_tech_rounded},
+    {'name': 'أسطورة المذاكرة', 'points': 160, 'icon': Icons.workspace_premium_rounded},
+    {'name': 'قاهر التسويف', 'points': 250, 'icon': Icons.local_fire_department_rounded},
+    {'name': 'إمبراطور المعرفة', 'points': 400, 'icon': Icons.auto_awesome_rounded},
+  ];
+  int get currentTitleIndex {
+    var index = 0;
+    for (var i = 0; i < titleLevels.length; i++) {
+      if (points >= titleLevels[i]['points'] as int) index = i;
+    }
+    return index;
+  }
+  String get currentTitle => titleLevels[currentTitleIndex]['name'] as String;
   static const products = <Map<String, dynamic>>[
     {'id': 'violet', 'title': 'الثيم البنفسجي', 'price': 0, 'color': 0xFF7257F5, 'icon': Icons.auto_awesome},
     {'id': 'ocean', 'title': 'الثيم البحري', 'price': 15, 'color': 0xFF168AAD, 'icon': Icons.water},
@@ -466,32 +484,53 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       onTap: () async { beep(); if (m == 'مخصص') { await chooseCustomDuration(); setState(() => tab = 0); return; } setState(() { mode = m; final p = m.split(' + '); target = p.length == 2 ? int.parse(p[0]) * 60 : null; tab = 0; }); await persist(); },
     ))),
   ]);
-  Widget shop() => ListView(padding: const EdgeInsets.all(18), children: [
-    const Text('متجر النقاط', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w800, color: ink)),
-    const SizedBox(height: 6),
-    Row(children: [const Icon(Icons.stars_rounded, color: Color(0xFFFFB703)), const SizedBox(width: 7), Text('رصيدك: $points نقطة', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17))]),
-    const SizedBox(height: 8),
-    const Text('اكسب نقطة عن كل 10 دقائق مذاكرة. اشترِ ثيمًا وفعّله من هنا.', style: TextStyle(color: Colors.black54)),
-    const SizedBox(height: 14),
-    ...products.map((product) {
-      final id = product['id'] as String;
-      final owned = inventory.contains(id);
-      final selected = activeTheme == id;
-      final color = Color(product['color'] as int);
-      return panel(child: Row(children: [
-        CircleAvatar(backgroundColor: color.withOpacity(.13), child: Icon(product['icon'] as IconData, color: color)),
-        const SizedBox(width: 12),
-        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(product['title'] as String, style: const TextStyle(fontWeight: FontWeight.bold)),
-          Text(owned ? 'تمتلك هذا العنصر' : (product['price'].toString() + ' نقطة'), style: const TextStyle(color: Colors.black54)),
-        ])),
-        FilledButton.tonal(
-          onPressed: selected ? null : () => buyProduct(product),
-          child: Text(selected ? 'مفعّل' : owned ? 'استخدم' : 'شراء'),
-        ),
-      ]));
-    }),
-  ]);
+  Widget shop() {
+    final current = currentTitleIndex;
+    final nextIndex = current + 1;
+    final nextPoints = nextIndex < titleLevels.length ? titleLevels[nextIndex]['points'] as int : null;
+    final currentPoints = titleLevels[current]['points'] as int;
+    final progress = nextPoints == null ? 1.0 : ((points - currentPoints) / (nextPoints - currentPoints)).clamp(0.0, 1.0);
+    return ListView(padding: const EdgeInsets.all(18), children: [
+      const Text('ألقابك', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w800, color: ink)),
+      const SizedBox(height: 6),
+      const Text('اجمع نقاط المذاكرة وافتح الألقاب تلقائيًا من الأدنى إلى الأعلى.', style: TextStyle(color: Colors.black54)),
+      const SizedBox(height: 14),
+      panel(child: Column(children: [
+        Icon(titleLevels[current]['icon'] as IconData, size: 48, color: accent),
+        const SizedBox(height: 8),
+        const Text('لقبك الحالي', style: TextStyle(color: Colors.black54)),
+        Text(currentTitle, style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w800, color: ink)),
+        const SizedBox(height: 8),
+        Text('$points نقطة', style: const TextStyle(fontWeight: FontWeight.bold)),
+        const SizedBox(height: 12),
+        LinearProgressIndicator(value: progress, minHeight: 9, borderRadius: BorderRadius.circular(20), color: accent, backgroundColor: accent.withOpacity(.12)),
+        const SizedBox(height: 8),
+        Text(nextPoints == null ? 'وصلت لأعلى لقب! تستحق التهنئة 🏆' : 'باقي ${nextPoints - points} نقطة للقب التالي'),
+      ])),
+      const SizedBox(height: 14),
+      const Text('سُلّم الألقاب', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: ink)),
+      const SizedBox(height: 8),
+      ...List.generate(titleLevels.length, (i) {
+        final level = titleLevels[i];
+        final unlocked = points >= (level['points'] as int);
+        final isCurrent = i == current;
+        return panel(child: Row(children: [
+          CircleAvatar(
+            backgroundColor: unlocked ? accent.withOpacity(.13) : Colors.black.withOpacity(.05),
+            child: Icon(level['icon'] as IconData, color: unlocked ? accent : Colors.grey),
+          ),
+          const SizedBox(width: 12),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(level['name'] as String, style: TextStyle(fontWeight: FontWeight.bold, color: unlocked ? ink : Colors.black54)),
+            Text('${level['points']} نقطة', style: const TextStyle(color: Colors.black54, fontSize: 12)),
+          ])),
+          Icon(unlocked ? (isCurrent ? Icons.workspace_premium : Icons.check_circle) : Icons.lock_outline,
+            color: unlocked ? accent : Colors.grey),
+        ]));
+      }),
+    ]);
+  }
+
   Widget profile() {
     final user = FirebaseAuth.instance.currentUser;
     return ListView(padding: const EdgeInsets.all(18), children: [
@@ -499,6 +538,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       CircleAvatar(radius: 42, backgroundColor: accent.withOpacity(.13), child: Icon(activeTheme == 'crown' ? Icons.workspace_premium : Icons.person, size: 44, color: accent)),
       const SizedBox(height: 12),
       Text('$username 🔨', style: const TextStyle(fontSize: 23, fontWeight: FontWeight.bold)),
+      Text(currentTitle, style: TextStyle(color: accent, fontWeight: FontWeight.bold)),
       const Text('اسمك الظاهر داخل التطبيق'),
       const SizedBox(height: 16),
       Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
@@ -573,7 +613,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         NavigationDestination(icon: Icon(Icons.timer_outlined), selectedIcon: Icon(Icons.timer), label: 'الرئيسية'),
         NavigationDestination(icon: Icon(Icons.emoji_events_outlined), selectedIcon: Icon(Icons.emoji_events), label: 'المتصدرون'),
         NavigationDestination(icon: Icon(Icons.school_outlined), selectedIcon: Icon(Icons.school), label: 'الأنظمة'),
-        NavigationDestination(icon: Icon(Icons.store_outlined), selectedIcon: Icon(Icons.store), label: 'المتجر'),
+        NavigationDestination(icon: Icon(Icons.workspace_premium_outlined), selectedIcon: Icon(Icons.workspace_premium), label: 'الألقاب'),
         NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'حسابي'),
       ]),
     );
