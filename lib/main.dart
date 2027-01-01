@@ -486,14 +486,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final result = await showDialog<Map<String, dynamic>>(context: context, builder: (ctx) => StatefulBuilder(
       builder: (ctx, setDialog) => AlertDialog(
         title: const Text('تحدي لاعب'),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           TextField(controller: nameController, textDirection: TextDirection.ltr, decoration: const InputDecoration(labelText: 'اسم المستخدم')),
-          const SizedBox(height: 12),
-          DropdownButtonFormField<int>(value: hours, decoration: const InputDecoration(labelText: 'مدة التحدي'), items: const [
-            DropdownMenuItem(value: 1, child: Text('ساعة واحدة')),
-            DropdownMenuItem(value: 24, child: Text('يوم واحد')),
-            DropdownMenuItem(value: 168, child: Text('أسبوع')),
-          ], onChanged: (v) => setDialog(() => hours = v ?? 24)),
+          const SizedBox(height: 14),
+          const Text('مدة التحدي', style: TextStyle(fontWeight: FontWeight.w600)),
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            ChoiceChip(label: const Text('ساعة واحدة'), selected: hours == 1, onSelected: (_) => setDialog(() => hours = 1)),
+            ChoiceChip(label: const Text('يوم واحد'), selected: hours == 24, onSelected: (_) => setDialog(() => hours = 24)),
+            ChoiceChip(label: const Text('أسبوع'), selected: hours == 168, onSelected: (_) => setDialog(() => hours = 168)),
+          ]),
         ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
