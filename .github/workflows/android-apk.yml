@@ -77,6 +77,34 @@ jobs:
               <foreground android:drawable="@drawable/study_race_icon"/>
           </adaptive-icon>
           XML
+      - name: Generate short app sound effects
+        run: |
+          mkdir -p assets/audio
+          python3 - <<'PY'
+          import math, struct, wave
+          from pathlib import Path
+          rate = 22050
+          tones = {
+              "tap": [(660, .055)],
+              "start": [(523, .10), (784, .13)],
+              "pause": [(660, .12)],
+              "reset": [(440, .10), (330, .12)],
+              "complete": [(523, .10), (659, .10), (784, .18)],
+          }
+          for name, notes in tones.items():
+              samples = []
+              for frequency, duration in notes:
+                  count = int(rate * duration)
+                  for i in range(count):
+                      envelope = min(1, i / 180, (count - i) / 400)
+                      value = int(10500 * envelope * math.sin(2 * math.pi * frequency * i / rate))
+                      samples.append(value)
+              with wave.open(str(Path("assets/audio") / f"{name}.wav"), "wb") as out:
+                  out.setnchannels(1)
+                  out.setsampwidth(2)
+                  out.setframerate(rate)
+                  out.writeframes(b"".join(struct.pack("<h", x) for x in samples))
+          PY
       - run: flutter pub get
       - name: Build release APK with retry for Maven rate limits
         shell: bash
