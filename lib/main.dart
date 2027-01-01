@@ -1,178 +1,211 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() => runApp(const StudyRaceApp());
+const ink = Color(0xFF10182B), violet = Color(0xFF7257F5), mint = Color(0xFF35D6B0);
 
 class StudyRaceApp extends StatelessWidget {
   const StudyRaceApp({super.key});
-
   @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      title: 'STUDY RACE',
-      theme: ThemeData(colorSchemeSeed: const Color(0xFF6658D3), useMaterial3: true),
-      home: const Directionality(textDirection: TextDirection.rtl, child: HomePage()),
-    );
-  }
+  Widget build(BuildContext context) => MaterialApp(
+    debugShowCheckedModeBanner: false, title: 'STUDY RACE',
+    theme: ThemeData(useMaterial3: true, scaffoldBackgroundColor: const Color(0xFFF5F6FC),
+      colorScheme: ColorScheme.fromSeed(seedColor: violet),
+      appBarTheme: const AppBarTheme(backgroundColor: Color(0xFFF5F6FC), foregroundColor: ink),
+      cardTheme: CardThemeData(color: Colors.white, elevation: 0, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)))),
+    home: const Directionality(textDirection: TextDirection.rtl, child: HomePage()));
 }
-
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
   @override
   State<HomePage> createState() => _HomePageState();
 }
-
-class _HomePageState extends State<HomePage> {
-  int tab = 0;
-  int seconds = 0;
-  int? target;
-  Timer? timer;
-  bool running = false;
-  String mode = '50 + 10';
-  final List<String> modes = ['25 + 5', '30 + 5', '50 + 10', '90 + 15', 'مخصص'];
-
+class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
+  int tab = 0, baseSeconds = 0, totalSeconds = 0;
+  int? target, startedAt;
+  bool running = false, soundOn = true;
+  String mode = '50 + 10', period = 'اليوم';
+  Timer? ticker;
+  List<Map<String, dynamic>> history = [];
+  final modes = ['25 + 5', '30 + 5', '50 + 10', '90 + 15', 'مخصص'];
+  int get elapsed => running && startedAt != null ? baseSeconds + (DateTime.now().millisecondsSinceEpoch - startedAt!) ~/ 1000 : baseSeconds;
   @override
-  void dispose() {
-    timer?.cancel();
-    super.dispose();
+  void initState() { super.initState(); WidgetsBinding.instance.addObserver(this); load(); }
+  Future<void> load() async {
+    final p = await SharedPreferences.getInstance();
+    try { history = (jsonDecode(p.getString('history') ?? '[]') as List).map((e) => Map<String,dynamic>.from(e)).toList(); } catch (_) { history = []; }
+    baseSeconds = p.getInt('baseSeconds') ?? 0;
+    totalSeconds = p.getInt('totalSeconds') ?? 0;
+    startedAt = p.getInt('startedAt');
+    running = p.getBool('running') ?? false;
+    soundOn = p.getBool('soundOn') ?? true;
+    if (running && startedAt != null) ticker = Timer.periodic(const Duration(seconds: 1), (_) { if (mounted) setState(() {}); });
+    if (mounted) setState(() {});
   }
-
-  String format(int value) {
-    final h = value ~/ 3600;
-    final m = (value % 3600) ~/ 60;
-    final s = value % 60;
-    return '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
+  Future<void> persist() async {
+    final p = await SharedPreferences.getInstance();
+    await p.setInt('baseSeconds', baseSeconds);
+    await p.setInt('totalSeconds', totalSeconds);
+    await p.setBool('running', running);
+    await p.setBool('soundOn', soundOn);
+    if (startedAt == null) { await p.remove('startedAt'); } else { await p.setInt('startedAt', startedAt!); }
+    await p.setString('history', jsonEncode(history));
   }
-
+  void beep() { if (soundOn) SystemSound.play(SystemSoundType.click); HapticFeedback.selectionClick(); }
+  String fmt(int v) {
+    final h = v ~/ 3600, m = (v % 3600) ~/ 60, s = v % 60;
+    return '\${h.toString().padLeft(2,'0')}:\${m.toString().padLeft(2,'0')}:\${s.toString().padLeft(2,'0')}';
+  }
   void start() {
     if (running) return;
-    setState(() => running = true);
-    timer = Timer.periodic(const Duration(seconds: 1), (_) {
+    beep();
+    setState(() { running = true; startedAt = DateTime.now().millisecondsSinceEpoch; });
+    ticker?.cancel();
+    ticker = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
-      setState(() {
-        if (target != null && seconds >= target!) {
-          timer?.cancel();
-          running = false;
-        } else {
-          seconds++;
-        }
-      });
+      setState(() {});
+      if (target != null && elapsed >= target!) pause();
     });
+    persist();
   }
-
-  void pause() {
-    timer?.cancel();
-    setState(() => running = false);
+  Future<void> pause() async {
+    if (!running) return;
+    beep();
+    final now = DateTime.now();
+    final add = elapsed - baseSeconds;
+    ticker?.cancel();
+    setState(() {
+      baseSeconds += add; totalSeconds += add; running = false; startedAt = null;
+      if (add > 0) history.add({'date': now.toIso8601String(), 'seconds': add});
+    });
+    await persist();
   }
-
-  void reset() {
-    timer?.cancel();
-    setState(() { running = false; seconds = 0; target = null; });
+  Future<void> reset() async {
+    if (running) await pause();
+    beep();
+    setState(() { baseSeconds = 0; target = null; });
+    await persist();
   }
-
-  Widget timerPage() => ListView(padding: const EdgeInsets.all(20), children: [
+  int periodSeconds() {
+    final now = DateTime.now();
+    return history.fold<int>(0, (sum, item) {
+      final d = DateTime.tryParse(item['date'] as String? ?? '');
+      if (d == null) return sum;
+      bool include;
+      if (period == 'اليوم') include = d.year == now.year && d.month == now.month && d.day == now.day;
+      else if (period == 'الأسبوع') include = now.difference(d).inDays < 7 && !d.isAfter(now);
+      else include = d.year == now.year && d.month == now.month;
+      return sum + (include ? (item['seconds'] as num).toInt() : 0);
+    }) + (running ? elapsed - baseSeconds : 0);
+  }
+  Widget panel({required Widget child, EdgeInsets padding = const EdgeInsets.all(18)}) => Card(child: Padding(padding: padding, child: child));
+  Widget timerPage() => ListView(padding: const EdgeInsets.fromLTRB(18, 12, 18, 22), children: [
+    Container(padding: const EdgeInsets.all(22), decoration: BoxDecoration(borderRadius: BorderRadius.circular(28),
+      gradient: const LinearGradient(begin: Alignment.topRight, end: Alignment.bottomLeft, colors: [Color(0xFF171F3B), Color(0xFF5742C8), Color(0xFF8068FF)])),
+      child: Column(children: [
+        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+          const Text('مساحة إنجازك', style: TextStyle(color: Colors.white70, fontSize: 15)),
+          IconButton(onPressed: () async { setState(() => soundOn = !soundOn); await persist(); beep(); }, icon: Icon(soundOn ? Icons.volume_up_rounded : Icons.volume_off_rounded, color: Colors.white)),
+        ]),
+        const SizedBox(height: 16),
+        const Text('وقت المذاكرة', style: TextStyle(color: Colors.white70)),
+        const SizedBox(height: 8),
+        Text(fmt(elapsed), style: const TextStyle(color: Colors.white, fontSize: 42, fontWeight: FontWeight.w800, letterSpacing: 1)),
+        const SizedBox(height: 22),
+        Row(children: [
+          Expanded(child: FilledButton.icon(style: FilledButton.styleFrom(backgroundColor: mint, foregroundColor: ink, padding: const EdgeInsets.symmetric(vertical: 14)),
+            onPressed: running ? pause : start, icon: Icon(running ? Icons.pause_rounded : Icons.play_arrow_rounded),
+            label: Text(running ? 'إيقاف مؤقت' : 'ابدأ المذاكرة', style: const TextStyle(fontWeight: FontWeight.bold)))),
+          const SizedBox(width: 10),
+          IconButton.filledTonal(style: IconButton.styleFrom(backgroundColor: Colors.white24, foregroundColor: Colors.white, padding: const EdgeInsets.all(14)), onPressed: reset, icon: const Icon(Icons.refresh_rounded)),
+        ]),
+      ])),
+    const SizedBox(height: 16),
+    Row(children: [
+      Expanded(child: panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Icon(Icons.auto_awesome, color: violet), const SizedBox(height: 8),
+        const Text('إجمالي مذاكرتك', style: TextStyle(color: Colors.black54)),
+        Text(fmt(totalSeconds + (running ? elapsed - baseSeconds : 0)), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+      ]))),
+      const SizedBox(width: 10),
+      Expanded(child: panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Icon(Icons.local_fire_department, color: Color(0xFFFF9A43)), const SizedBox(height: 8),
+        const Text('نظامك الحالي', style: TextStyle(color: Colors.black54)),
+        Text(mode, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+      ]))),
+    ]),
+    const SizedBox(height: 10),
+    const Text('اختر نظام المذاكرة', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: ink)),
+    const SizedBox(height: 9),
+    Wrap(spacing: 8, runSpacing: 8, children: modes.map((m) => ChoiceChip(label: Text(m), selected: mode == m, onSelected: (_) {
+      beep(); setState(() { mode = m; final parts = m.split(' + '); target = parts.length == 2 ? int.parse(parts[0]) * 60 : null; });
+    })).toList()),
     const SizedBox(height: 12),
-    const Text('جاهز تحقق إنجاز جديد؟', textAlign: TextAlign.center,
-      style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold)),
-    const SizedBox(height: 28),
-    Card(child: Padding(padding: const EdgeInsets.all(24), child: Column(children: [
-      const Text('وقت المذاكرة', style: TextStyle(fontSize: 17)),
-      const SizedBox(height: 12),
-      Text(format(seconds), style: const TextStyle(fontSize: 42, fontWeight: FontWeight.bold, fontFeatures: [])),
-      const SizedBox(height: 20),
-      Wrap(alignment: WrapAlignment.center, spacing: 10, children: [
-        FilledButton.icon(onPressed: running ? pause : start,
-          icon: Icon(running ? Icons.pause : Icons.play_arrow),
-          label: Text(running ? 'إيقاف مؤقت' : 'ابدأ المذاكرة')),
-        OutlinedButton.icon(onPressed: reset, icon: const Icon(Icons.refresh), label: const Text('إعادة')),
-      ]),
-    ]))),
-    const SizedBox(height: 18),
-    const Text('نظام المذاكرة', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
-    const SizedBox(height: 8),
-    Wrap(spacing: 8, children: modes.map((m) => ChoiceChip(
-      label: Text(m), selected: mode == m, onSelected: (_) {
-        setState(() {
-          mode = m;
-          final parts = m.split(' + ');
-          target = parts.length == 2 ? int.tryParse(parts[0])! * 60 : null;
-          seconds = 0;
-        });
-      })).toList()),
-    const SizedBox(height: 12),
-    const Text('ابدأ جلسة مذاكرة وسجّل وقتك. الأنظمة هنا واجهة أولية، ولا تتم مزامنة النتائج بين الأجهزة بعد.')
+    panel(child: const Row(children: [Icon(Icons.cloud_done_outlined, color: violet), SizedBox(width: 10), Expanded(child: Text('يُحفظ وقتك على هذا الجهاز تلقائيًا، حتى بعد إغلاق التطبيق.'))])),
   ]);
-
   Widget leaderboard() {
-    final people = [
-      ['SALMA', '12:45:10', '🥇'],
-      ['OMAR', '10:20:05', '🥈'],
-      ['NOUR', '08:15:40', '🥉'],
-      ['YOUSEF', format(seconds), '🔨'],
-      ['ALI', '04:10:00', ''],
-    ];
-    return ListView(padding: const EdgeInsets.all(16), children: [
-      const Text('لوحة المتصدرين', style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold)),
-      const SizedBox(height: 12),
-      SegmentedButton<String>(segments: const [
-        ButtonSegment(value: 'اليوم', label: Text('اليوم')),
-        ButtonSegment(value: 'الأسبوع', label: Text('الأسبوع')),
-        ButtonSegment(value: 'الشهر', label: Text('الشهر')),
-      ], selected: const {'اليوم'}, onSelectionChanged: (_) {}),
-      const SizedBox(height: 12),
-      ...List.generate(people.length, (i) => Card(child: ListTile(
-        leading: Text(people[i][2], style: const TextStyle(fontSize: 24)),
-        title: Text(people[i][0], style: const TextStyle(fontWeight: FontWeight.bold)),
-        trailing: Text(people[i][1]),
-      ))),
-      const Text('الترتيب المعروض تجريبي؛ يلزم ربط قاعدة بيانات لحساب ترتيب حقيقي.')
+    final score = periodSeconds();
+    return ListView(padding: const EdgeInsets.all(18), children: [
+      const Text('المتصدرون', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w800, color: ink)),
+      const Text('تابع إنجازك خلال الفترات المختلفة', style: TextStyle(color: Colors.black54)),
+      const SizedBox(height: 16),
+      SegmentedButton<String>(segments: const [ButtonSegment(value: 'اليوم', label: Text('اليوم')), ButtonSegment(value: 'الأسبوع', label: Text('الأسبوع')), ButtonSegment(value: 'الشهر', label: Text('الشهر'))],
+        selected: {period}, onSelectionChanged: (v) { beep(); setState(() => period = v.first); }),
+      const SizedBox(height: 18),
+      panel(child: Column(children: [
+        const CircleAvatar(radius: 32, backgroundColor: Color(0xFFEDE9FF), child: Icon(Icons.person, color: violet, size: 34)),
+        const SizedBox(height: 10),
+        const Text('YOUSEF 🔨', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
+        Text('وقت المذاكرة في \${period}', style: const TextStyle(color: Colors.black54)),
+        const SizedBox(height: 8),
+        Text(fmt(score), style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800, color: violet)),
+      ])),
+      const SizedBox(height: 14),
+      panel(child: const Column(children: [
+        Icon(Icons.groups_2_outlined, size: 38, color: violet), SizedBox(height: 8),
+        Text('لوحة الترتيب الجماعية غير متصلة بعد', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+        SizedBox(height: 6),
+        Text('لن نعرض أسماء وهمية. لظهور كل المستخدمين وترتيبهم الحقيقي، يجب ربط حسابات التطبيق بقاعدة بيانات مشتركة.',
+          textAlign: TextAlign.center, style: TextStyle(color: Colors.black54, height: 1.5)),
+      ])),
     ]);
   }
-
-  Widget systems() => ListView(padding: const EdgeInsets.all(16), children: [
-    const Text('أنظمة المذاكرة', style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold)),
-    ...modes.map((m) => Card(child: ListTile(
-      leading: const Icon(Icons.timer_outlined),
-      title: Text(m),
-      subtitle: Text(m == 'مخصص' ? 'اضبط نظامك لاحقاً' : 'مذاكرة + راحة بالدقائق'),
+  Widget systems() => ListView(padding: const EdgeInsets.all(18), children: [
+    const Text('أنظمة المذاكرة', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: ink)),
+    const SizedBox(height: 12),
+    ...modes.map((m) => panel(child: ListTile(contentPadding: EdgeInsets.zero,
+      leading: const CircleAvatar(backgroundColor: Color(0xFFEDE9FF), child: Icon(Icons.timer_outlined, color: violet)),
+      title: Text(m, style: const TextStyle(fontWeight: FontWeight.bold)),
+      subtitle: Text(m == 'مخصص' ? 'جلسة مفتوحة بدون هدف زمني' : 'مذاكرة + راحة بالدقائق'),
       trailing: const Icon(Icons.chevron_left),
-      onTap: () => setState(() { mode = m; tab = 0; }),
-    )))
+      onTap: () { beep(); setState(() { mode = m; final p = m.split(' + '); target = p.length == 2 ? int.parse(p[0]) * 60 : null; tab = 0; }); },
+    ))),
   ]);
-
-  Widget shop() => const Center(child: Padding(
-    padding: EdgeInsets.all(24),
-    child: Text('متجر النقاط\nسيتم تفعيله بعد إضافة الحسابات وقاعدة البيانات.',
-      textAlign: TextAlign.center, style: TextStyle(fontSize: 20)),
-  ));
-
-  Widget profile() => const Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-    CircleAvatar(radius: 38, child: Icon(Icons.person, size: 42)),
-    SizedBox(height: 12),
-    Text('YOUSEF 🔨', style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold)),
-    Text('حساب صاحب التطبيق - واجهة تجريبية'),
-    SizedBox(height: 12),
-    Text('تسجيل Google والاسم الفريد غير مفعّلين بعد.'),
-  ]));
-
+  Widget shop() => const Center(child: Padding(padding: EdgeInsets.all(24), child: Text('متجر النقاط\nسيتم تفعيله بعد إضافة الحسابات وقاعدة البيانات.', textAlign: TextAlign.center, style: TextStyle(fontSize: 19))));
+  Widget profile() => Center(child: panel(child: const Column(mainAxisSize: MainAxisSize.min, children: [
+    CircleAvatar(radius: 42, backgroundColor: Color(0xFFEDE9FF), child: Icon(Icons.person, size: 44, color: violet)),
+    SizedBox(height: 12), Text('YOUSEF 🔨', style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold)), Text('ملفك الشخصي على هذا الجهاز'),
+  ])));
+  @override
+  void dispose() { ticker?.cancel(); WidgetsBinding.instance.removeObserver(this); super.dispose(); }
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) { if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive) persist(); }
   @override
   Widget build(BuildContext context) {
     final pages = [timerPage(), leaderboard(), systems(), shop(), profile()];
     return Scaffold(
-      appBar: AppBar(title: const Text('STUDY RACE'), centerTitle: true),
+      appBar: AppBar(title: const Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.bolt_rounded, color: violet), SizedBox(width: 6), Text('STUDY RACE', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: .5))]), centerTitle: true),
       body: pages[tab],
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: tab,
-        onDestinationSelected: (v) => setState(() => tab = v),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.timer), label: 'الرئيسية'),
-          NavigationDestination(icon: Icon(Icons.leaderboard), label: 'المتصدرون'),
-          NavigationDestination(icon: Icon(Icons.school), label: 'الأنظمة'),
-          NavigationDestination(icon: Icon(Icons.store), label: 'المتجر'),
-          NavigationDestination(icon: Icon(Icons.person), label: 'حسابي'),
-        ],
-      ),
+      bottomNavigationBar: NavigationBar(selectedIndex: tab, onDestinationSelected: (v) { beep(); setState(() => tab = v); }, destinations: const [
+        NavigationDestination(icon: Icon(Icons.timer_outlined), selectedIcon: Icon(Icons.timer), label: 'الرئيسية'),
+        NavigationDestination(icon: Icon(Icons.emoji_events_outlined), selectedIcon: Icon(Icons.emoji_events), label: 'المتصدرون'),
+        NavigationDestination(icon: Icon(Icons.school_outlined), selectedIcon: Icon(Icons.school), label: 'الأنظمة'),
+        NavigationDestination(icon: Icon(Icons.store_outlined), selectedIcon: Icon(Icons.store), label: 'المتجر'),
+        NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'حسابي'),
+      ]),
     );
   }
 }
