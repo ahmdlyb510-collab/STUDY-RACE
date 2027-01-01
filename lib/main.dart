@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/services.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -26,8 +27,84 @@ class StudyRaceApp extends StatelessWidget {
       colorScheme: ColorScheme.fromSeed(seedColor: violet),
       appBarTheme: const AppBarTheme(backgroundColor: Color(0xFFF5F6FC), foregroundColor: ink),
       cardTheme: CardThemeData(color: Colors.white, elevation: 0, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)))),
-    home: const Directionality(textDirection: TextDirection.rtl, child: HomePage()));
+    home: const Directionality(textDirection: TextDirection.rtl, child: LaunchScreen()));
 }
+
+class LaunchScreen extends StatefulWidget {
+  const LaunchScreen({super.key});
+  @override
+  State<LaunchScreen> createState() => _LaunchScreenState();
+}
+class _LaunchScreenState extends State<LaunchScreen> with SingleTickerProviderStateMixin {
+  late final AnimationController controller;
+  late final Animation<double> scale;
+  late final Animation<double> fade;
+  late final Animation<double> turn;
+  @override
+  void initState() {
+    super.initState();
+    controller = AnimationController(vsync: this, duration: const Duration(milliseconds: 2200));
+    scale = CurvedAnimation(parent: controller, curve: Curves.elasticOut);
+    fade = CurvedAnimation(parent: controller, curve: const Interval(0, .65, curve: Curves.easeOut));
+    turn = Tween<double>(begin: -.12, end: 0).animate(CurvedAnimation(parent: controller, curve: Curves.easeOutBack));
+    controller.forward();
+    Future.delayed(const Duration(milliseconds: 2700), () {
+      if (!mounted) return;
+      Navigator.of(context).pushReplacement(PageRouteBuilder(
+        transitionDuration: const Duration(milliseconds: 850),
+        pageBuilder: (_, animation, __) => const HomePage(),
+        transitionsBuilder: (_, animation, __, child) => FadeTransition(
+          opacity: animation,
+          child: SlideTransition(
+            position: Tween<Offset>(begin: const Offset(0, .07), end: Offset.zero)
+                .animate(CurvedAnimation(parent: animation, curve: Curves.easeOutCubic)),
+            child: child,
+          ),
+        ),
+      ));
+    });
+  }
+  @override
+  void dispose() { controller.dispose(); super.dispose(); }
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: const Color(0xFF10265C),
+    body: Center(child: AnimatedBuilder(
+      animation: controller,
+      builder: (context, _) => Opacity(
+        opacity: fade.value,
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Transform.rotate(
+            angle: turn.value,
+            child: Transform.scale(
+              scale: scale.value,
+              child: Container(
+                width: 124, height: 124,
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(34),
+                  boxShadow: [BoxShadow(color: Colors.black.withOpacity(.22), blurRadius: 28, offset: const Offset(0, 12))],
+                ),
+                child: const Icon(Icons.menu_book_rounded, size: 76, color: Color(0xFF7257F5)),
+              ),
+            ),
+          ),
+          const SizedBox(height: 26),
+          const Text('STUDY RACE', style: TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w900, letterSpacing: 2)),
+          const SizedBox(height: 8),
+          const Text('ذاكر • نافس • ارتقِ', style: TextStyle(color: Color(0xFFDCE8FF), fontSize: 16, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 34),
+          SizedBox(width: 150, child: LinearProgressIndicator(
+            value: controller.value, minHeight: 4,
+            backgroundColor: Colors.white24, color: const Color(0xFFFFC83D),
+            borderRadius: BorderRadius.circular(8),
+          )),
+        ]),
+      ),
+    )),
+  );
+}
+
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
   @override
@@ -46,6 +123,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   String username = 'YOUSEF';
   int? previousRank;
   bool cloudErrorShown = false;
+  final AudioPlayer audioPlayer = AudioPlayer();
   final modes = ['25 + 5', '30 + 5', '50 + 10', '90 + 15', 'مخصص'];
   int get elapsed => running && startedAt != null ? baseSeconds + (DateTime.now().millisecondsSinceEpoch - startedAt!) ~/ 1000 : baseSeconds;
   int get earnedPoints => (totalSeconds + (running ? elapsed - baseSeconds : 0)) ~/ 600;
@@ -258,10 +336,17 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (startedAt == null) { await p.remove('startedAt'); } else { await p.setInt('startedAt', startedAt!); }
     await p.setString('history', jsonEncode(history));
   }
-  void beep() { if (soundOn) SystemSound.play(SystemSoundType.click); HapticFeedback.selectionClick(); }
-  void startFeedback() { if (soundOn) SystemSound.play(SystemSoundType.alert); HapticFeedback.mediumImpact(); }
-  void pauseFeedback() { if (soundOn) SystemSound.play(SystemSoundType.click); HapticFeedback.lightImpact(); }
-  void resetFeedback() { if (soundOn) SystemSound.play(SystemSoundType.alert); HapticFeedback.heavyImpact(); }
+  Future<void> playEffect(String file) async {
+    if (!soundOn) return;
+    try {
+      await audioPlayer.stop();
+      await audioPlayer.play(AssetSource('audio/$file.wav'), volume: .85);
+    } catch (_) {}
+  }
+  void beep() { playEffect('tap'); HapticFeedback.selectionClick(); }
+  void startFeedback() { playEffect('start'); HapticFeedback.mediumImpact(); }
+  void pauseFeedback() { playEffect('pause'); HapticFeedback.lightImpact(); }
+  void resetFeedback() { playEffect('reset'); HapticFeedback.heavyImpact(); }
   String fmt(int v) {
     final h = v ~/ 3600, m = (v % 3600) ~/ 60, s = v % 60;
     return '${h.toString().padLeft(2,'0')}:${m.toString().padLeft(2,'0')}:${s.toString().padLeft(2,'0')}';
@@ -434,6 +519,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     await persist();
   }
   Future<void> completeFocus() async {
+    playEffect('complete');
     await pause();
     if (!mounted) return;
     setState(() => baseSeconds = 0);
@@ -804,6 +890,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   void dispose() { ticker?.cancel(); WidgetsBinding.instance.removeObserver(this); super.dispose(); }
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) { if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive) persist(); }
+  @override
+  void dispose() { ticker?.cancel(); audioPlayer.dispose(); super.dispose(); }
   @override
   Widget build(BuildContext context) {
     final pages = [timerPage(), leaderboard(), systems(), shop(), profile()];
