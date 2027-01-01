@@ -519,8 +519,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     await persist();
   }
   Future<void> completeFocus() async {
-    playEffect('complete');
     await pause();
+    playEffect('complete');
     if (!mounted) return;
     setState(() => baseSeconds = 0);
     await persist();
