@@ -7,25 +7,12 @@
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:889287287333:android:8c3ef065e8c853f35615cc",
+        "mobilesdk_app_id": "1:889287287333:android:ce36d89f47a9158c5615cc",
         "android_client_info": {
           "package_name": "com.study.race.study_race"
         }
       },
-      "oauth_client": [
-        {
-          "client_id": "889287287333-iut25p61h9os0th9nif0j3jacotvjopv.apps.googleusercontent.com",
-          "client_type": 1,
-          "android_info": {
-            "package_name": "com.study.race.study_race",
-            "certificate_hash": "9a722c509266f6d938fdee411e91a9fe1f783b78"
-          }
-        },
-        {
-          "client_id": "889287287333-a6kukc8j02c78bquomq5bssbrgt73i04.apps.googleusercontent.com",
-          "client_type": 3
-        }
-      ],
+      "oauth_client": [],
       "api_key": [
         {
           "current_key": "AIzaSyD_zGmyXuO_qVmfN3wvNYi0S9tG69gst68"
@@ -33,12 +20,7 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": [
-            {
-              "client_id": "889287287333-a6kukc8j02c78bquomq5bssbrgt73i04.apps.googleusercontent.com",
-              "client_type": 3
-            }
-          ]
+          "other_platform_oauth_client": []
         }
       }
     }
