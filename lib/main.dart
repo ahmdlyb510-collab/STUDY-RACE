@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -53,9 +54,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     'مبتدئ', 'طالب مجتهد', 'باحث نشيط', 'صائد الساعات', 'فارس التركيز',
     'حارس الانضباط', 'بطل المذاكرة', 'قائد المعرفة', 'أسطورة التعلم', 'إمبراطور المعرفة',
   ];
-  int pointsForLevel(int level) => (5 * (level - 1) * (level - 1) * (level - 1) ~/ 1 == 0)
-      ? 0
-      : (5 * (level - 1) * (level - 1) * (level - 1)).toDouble().sqrt().toInt();
+  int pointsForLevel(int level) => (5 * math.pow(level - 1, 1.5)).round();
   int levelForPoints(int value) {
     var level = 1;
     for (var candidate = 2; candidate <= 100; candidate++) {
