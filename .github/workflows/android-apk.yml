@@ -27,14 +27,14 @@ jobs:
           if marker not in s:
               raise SystemExit("Kotlin Android plugin declaration not found in settings.gradle.kts")
           if 'id("com.google.gms.google-services")' not in s:
-              s = s.replace(marker, 'id("com.google.gms.google-services") version "4.4.2" apply false\\n    ' + marker, 1)
+              s = s.replace(marker, 'id("com.google.gms.google-services") version "4.4.2" apply false' + chr(10) + '    ' + marker, 1)
           settings.write_text(s)
           a = app.read_text()
           marker = 'id("dev.flutter.flutter-gradle-plugin")'
           if marker not in a:
               raise SystemExit("Flutter Gradle plugin declaration not found in app/build.gradle.kts")
           if 'id("com.google.gms.google-services")' not in a:
-              a = a.replace(marker, marker + '\\n    id("com.google.gms.google-services")', 1)
+              a = a.replace(marker, marker + chr(10) + '    id("com.google.gms.google-services")', 1)
           app.write_text(a)
           PY
       - run: flutter pub get
