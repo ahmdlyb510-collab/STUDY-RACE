@@ -9,6 +9,8 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:firebase_storage/firebase_storage.dart';
+import 'package:image_picker/image_picker.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -122,6 +124,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   List<String> inventory = [];
   String activeTheme = 'violet';
   String username = 'YOUSEF';
+  String displayName = '';
+  String schoolGrade = '';
+  String? profilePhotoUrl;
+  int customFocusSeconds = 2700;
+  int customBreakSeconds = 600;
   int? previousRank;
   bool cloudErrorShown = false;
   final AudioPlayer audioPlayer = AudioPlayer();
@@ -455,6 +462,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     inventory = p.getStringList('inventory') ?? [];
     activeTheme = p.getString('activeTheme') ?? 'violet';
     mode = p.getString('mode') ?? '50 + 10';
+    customFocusSeconds = p.getInt('customFocusSeconds') ?? 2700;
+    customBreakSeconds = p.getInt('customBreakSeconds') ?? 600;
     final savedParts = mode.split(' + ');
     final restoredTarget = p.getInt('targetSeconds');
     target = restoredTarget == null ? (savedParts.length == 2 ? int.parse(savedParts[0]) * 60 : null) : (restoredTarget < 0 ? null : restoredTarget);
@@ -475,6 +484,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     await p.setStringList('inventory', inventory);
     await p.setString('activeTheme', activeTheme);
     await p.setString('mode', mode);
+    await p.setInt('customFocusSeconds', customFocusSeconds);
+    await p.setInt('customBreakSeconds', customBreakSeconds);
     await p.setInt('targetSeconds', target ?? -1);
     await p.setBool('running', running);
     await p.setBool('soundOn', soundOn);
@@ -528,7 +539,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final profileRef = db.collection('profiles').doc(user.uid);
     final profile = await profileRef.get();
     if (profile.exists) {
-      username = (profile.data()?['username'] as String?) ?? 'YOUSEF';
+      final data = profile.data() ?? <String, dynamic>{};
+      username = (data['username'] as String?) ?? 'YOUSEF';
+      displayName = (data['displayName'] as String?) ?? user.displayName ?? username;
+      schoolGrade = (data['schoolGrade'] as String?) ?? '';
+      profilePhotoUrl = (data['photoUrl'] as String?) ?? user.photoURL;
       if (mounted) setState(() {});
       return;
     }
@@ -562,11 +577,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             'username': value,
             'usernameLower': normalized,
             'displayName': user.displayName ?? value,
+            'schoolGrade': '',
+            'photoUrl': user.photoURL,
             'createdAt': FieldValue.serverTimestamp(),
             'totalSeconds': 0,
           });
         });
         chosen = value;
+        displayName = user.displayName ?? value;
+        profilePhotoUrl = user.photoURL;
       } on StateError {
         if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('اسم المستخدم مستخدم بالفعل. اختر اسمًا آخر.')));
       } catch (_) {
@@ -616,6 +635,64 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> editProfile() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+    final name = TextEditingController(text: displayName.isEmpty ? username : displayName);
+    final handle = TextEditingController(text: username);
+    String grade = schoolGrade;
+    const grades = ['الأول الابتدائي','الثاني الابتدائي','الثالث الابتدائي','الرابع الابتدائي','الخامس الابتدائي','السادس الابتدائي','الأول الإعدادي','الثاني الإعدادي','الثالث الإعدادي','الأول الثانوي','الثاني الثانوي','الثالث الثانوي','أخرى'];
+    final save = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
+      title: const Text('تعديل الملف الشخصي'),
+      content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: name, maxLength: 30, decoration: const InputDecoration(labelText: 'الاسم الظاهر')),
+        TextField(controller: handle, maxLength: 18, textDirection: TextDirection.ltr, decoration: const InputDecoration(labelText: 'اسم المستخدم')),
+        DropdownButtonFormField<String>(value: grades.contains(grade) ? grade : null, decoration: const InputDecoration(labelText: 'الصف الدراسي'), items: grades.map((g) => DropdownMenuItem(value: g, child: Text(g))).toList(), onChanged: (v) => setDialog(() => grade = v ?? '')),
+      ])),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')), FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حفظ'))],
+    )));
+    if (save != true) { name.dispose(); handle.dispose(); return; }
+    final newName = name.text.trim(), newHandle = handle.text.trim(), normalized = newHandle.toLowerCase();
+    name.dispose(); handle.dispose();
+    if (newName.isEmpty || !RegExp(r'^[a-z0-9_]{3,18}$').hasMatch(normalized)) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('اسم المستخدم يجب أن يكون 3–18 حرفًا أو رقمًا أو _')));
+      return;
+    }
+    try {
+      final db = FirebaseFirestore.instance;
+      final profileRef = db.collection('profiles').doc(user.uid);
+      await db.runTransaction((tx) async {
+        if (normalized != username.toLowerCase()) {
+          final newRef = db.collection('usernames').doc(normalized);
+          if ((await tx.get(newRef)).exists) throw StateError('taken');
+          tx.set(newRef, {'uid': user.uid});
+        }
+        tx.set(profileRef, {'uid': user.uid, 'username': newHandle, 'usernameLower': normalized, 'displayName': newName, 'schoolGrade': grade, 'photoUrl': profilePhotoUrl, 'updatedAt': FieldValue.serverTimestamp()}, SetOptions(merge: true));
+      });
+      if (mounted) setState(() { username = newHandle; displayName = newName; schoolGrade = grade; });
+    } on StateError {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('اسم المستخدم مستخدم بالفعل.')));
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذر حفظ الملف الشخصي.')));
+    }
+  }
+
+  Future<void> changeProfilePhoto() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+    try {
+      final picked = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 82, maxWidth: 900);
+      if (picked == null) return;
+      final ref = FirebaseStorage.instance.ref('profile_photos/${user.uid}.jpg');
+      await ref.putData(await picked.readAsBytes(), SettableMetadata(contentType: 'image/jpeg'));
+      final url = await ref.getDownloadURL();
+      await FirebaseFirestore.instance.collection('profiles').doc(user.uid).set({'uid': user.uid, 'photoUrl': url, 'updatedAt': FieldValue.serverTimestamp()}, SetOptions(merge: true));
+      if (mounted) setState(() => profilePhotoUrl = url);
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذر رفع الصورة. فعّل Firebase Storage وقواعده أولًا.')));
+    }
+  }
+
   Future<void> signOut() async {
     await GoogleSignIn.instance.signOut();
     await FirebaseAuth.instance.signOut();
@@ -641,26 +718,25 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   Future<void> chooseCustomDuration() async {
-    final controller = TextEditingController(text: '45');
-    final minutes = await showDialog<int>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('جلسة مخصصة'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          keyboardType: TextInputType.number,
-          decoration: const InputDecoration(labelText: 'مدة التركيز بالدقائق', suffixText: 'دقيقة'),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('إلغاء')),
-          FilledButton(onPressed: () => Navigator.pop(dialogContext, int.tryParse(controller.text)), child: const Text('حفظ')),
-        ],
-      ),
-    );
-    controller.dispose();
-    if (minutes == null || minutes < 1 || minutes > 600) return;
-    setState(() { mode = 'مخصص'; target = minutes * 60; });
+    final focus = TextEditingController(text: (customFocusSeconds ~/ 60).toString());
+    final rest = TextEditingController(text: (customBreakSeconds ~/ 60).toString());
+    String focusUnit = 'دقيقة', restUnit = 'دقيقة';
+    final values = await showDialog<List<int>>(context: context, builder: (ctx) => StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
+      title: const Text('جلسة مخصصة'),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: focus, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'مدة المذاكرة')),
+        DropdownButtonFormField<String>(value: focusUnit, decoration: const InputDecoration(labelText: 'وحدة المذاكرة'), items: const ['ثانية','دقيقة','ساعة'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(), onChanged: (v) => setDialog(() => focusUnit = v ?? 'دقيقة')),
+        TextField(controller: rest, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'مدة الاستراحة')),
+        DropdownButtonFormField<String>(value: restUnit, decoration: const InputDecoration(labelText: 'وحدة الاستراحة'), items: const ['ثانية','دقيقة','ساعة'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(), onChanged: (v) => setDialog(() => restUnit = v ?? 'دقيقة')),
+      ]),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')), FilledButton(onPressed: () {
+        int toSeconds(String v, String u) => (int.tryParse(v) ?? 0) * (u == 'ساعة' ? 3600 : u == 'دقيقة' ? 60 : 1);
+        Navigator.pop(ctx, [toSeconds(focus.text, focusUnit), toSeconds(rest.text, restUnit)]);
+      }, child: const Text('حفظ'))],
+    )));
+    focus.dispose(); rest.dispose();
+    if (values == null || values[0] < 1 || values[0] > 86400 || values[1] < 1 || values[1] > 86400) return;
+    setState(() { mode = 'مخصص'; customFocusSeconds = values[0]; customBreakSeconds = values[1]; target = values[0]; });
     await persist();
   }
   Future<void> completeFocus() async {
@@ -670,12 +746,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     setState(() => baseSeconds = 0);
     await persist();
     final parts = mode.split(' + ');
-    final rest = parts.length == 2 ? parts[1] : '5';
+    final rest = mode == 'مخصص' ? (customBreakSeconds >= 3600 ? '${(customBreakSeconds / 3600).toStringAsFixed(1)} ساعة' : customBreakSeconds >= 60 ? '${(customBreakSeconds / 60).round()} دقيقة' : '${customBreakSeconds} ثانية') : parts.length == 2 ? '${parts[1]} دقائق' : '5 دقائق';
     await showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('أحسنت! اكتملت الجلسة 🎉'),
-        content: Text('أنهيت وقت التركيز. خذ استراحة مقترحة لمدة $rest دقائق ثم ابدأ جلسة جديدة.'),
+        content: Text('أنهيت وقت التركيز. خذ استراحة لمدة $rest ثم ابدأ جلسة جديدة.'),
         actions: [FilledButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('تمام'))],
       ),
     );
@@ -952,11 +1028,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final user = FirebaseAuth.instance.currentUser;
     return ListView(padding: const EdgeInsets.all(18), children: [
     panel(child: Column(children: [
-      CircleAvatar(radius: 42, backgroundColor: accent.withOpacity(.13), child: Icon(activeTheme == 'crown' ? Icons.workspace_premium : Icons.person, size: 44, color: accent)),
+      GestureDetector(onTap: user == null ? null : changeProfilePhoto, child: Stack(alignment: Alignment.bottomRight, children: [CircleAvatar(radius: 48, backgroundColor: accent.withOpacity(.13), backgroundImage: (profilePhotoUrl ?? user?.photoURL) != null ? NetworkImage(profilePhotoUrl ?? user!.photoURL!) : null, child: (profilePhotoUrl ?? user?.photoURL) == null ? Icon(Icons.person, size: 48, color: accent) : null), if (user != null) const CircleAvatar(radius: 15, backgroundColor: violet, child: Icon(Icons.camera_alt, size: 16, color: Colors.white))])),
       const SizedBox(height: 12),
-      Text('$username 🔨', style: const TextStyle(fontSize: 23, fontWeight: FontWeight.bold)),
+      Text(displayName.isEmpty ? (user?.displayName ?? username) : displayName, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+      Text('@$username${username.toUpperCase() == 'YOUSEF' ? ' 🔨' : ''}', style: const TextStyle(color: Colors.black54)),
+      if (schoolGrade.isNotEmpty) Text(schoolGrade, style: const TextStyle(color: violet, fontWeight: FontWeight.bold)),
       Text('المستوى $currentLevel • $currentTitle', style: TextStyle(color: accent, fontWeight: FontWeight.bold)),
-      const Text('اسمك الظاهر داخل التطبيق'),
+      if (user != null) TextButton.icon(onPressed: editProfile, icon: const Icon(Icons.edit), label: const Text('تعديل الملف الشخصي')),
       const SizedBox(height: 16),
       Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
         Column(children: [Text('$points', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)), const Text('النقاط')]),
