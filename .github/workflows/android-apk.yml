@@ -110,6 +110,11 @@ jobs:
             fi
           done
           exit 1
+      - name: Print APK signing certificate fingerprints
+        run: |
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
+          "$APKSIGNER" verify --print-certs "$APK"
       - uses: actions/upload-artifact@v4
         with:
           name: STUDY-RACE-android
