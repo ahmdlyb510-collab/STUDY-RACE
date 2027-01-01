@@ -196,11 +196,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     const SizedBox(height: 10),
     const Text('اختر نظام المذاكرة', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: ink)),
     const SizedBox(height: 9),
-    Wrap(spacing: 8, runSpacing: 8, children: modes.map((m) => ChoiceChip(label: Text(m), selected: mode == m, onSelected: (_) {
+    Wrap(spacing: 8, runSpacing: 8, children: modes.map((m) => ChoiceChip(label: Text(m), selected: mode == m, onSelected: (_) async {
       beep(); setState(() { mode = m; final parts = m.split(' + '); target = parts.length == 2 ? int.parse(parts[0]) * 60 : null; });
+      await persist();
     })).toList()),
     const SizedBox(height: 12),
-    panel(child: const Row(children: [Icon(Icons.cloud_done_outlined, color: violet), SizedBox(width: 10), Expanded(child: Text('يُحفظ وقتك على هذا الجهاز تلقائيًا، حتى بعد إغلاق التطبيق.'))])),
+    panel(child: Row(children: [Icon(Icons.stars_rounded, color: accent), const SizedBox(width: 10), Expanded(child: Text('رصيدك: $points نقطة', style: const TextStyle(fontWeight: FontWeight.bold)))])),
+    const SizedBox(height: 10),
+    panel(child: const Row(children: [Icon(Icons.save_outlined, color: violet), SizedBox(width: 10), Expanded(child: Text('يُحفظ وقتك على هذا الجهاز تلقائيًا، حتى بعد إغلاق التطبيق.'))])),
   ]);
   Widget leaderboard() {
     final score = periodSeconds();
@@ -222,9 +225,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       const SizedBox(height: 14),
       panel(child: const Column(children: [
         Icon(Icons.groups_2_outlined, size: 38, color: violet), SizedBox(height: 8),
-        Text('لوحة الترتيب الجماعية غير متصلة بعد', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+        Text('إحصائياتك الحالية', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
         SizedBox(height: 6),
-        Text('لن نعرض أسماء وهمية. لظهور كل المستخدمين وترتيبهم الحقيقي، يجب ربط حسابات التطبيق بقاعدة بيانات مشتركة.',
+        Text('هذه أرقامك على هذا الجهاز فقط. ترتيب كل المستخدمين وتحديهم المباشر يحتاجان تسجيل دخول وقاعدة بيانات مشتركة، وهما غير مفعّلين حاليًا.',
           textAlign: TextAlign.center, style: TextStyle(color: Colors.black54, height: 1.5)),
       ])),
     ]);
