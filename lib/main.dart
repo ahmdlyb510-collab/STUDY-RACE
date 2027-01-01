@@ -243,11 +243,67 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       onTap: () { beep(); setState(() { mode = m; final p = m.split(' + '); target = p.length == 2 ? int.parse(p[0]) * 60 : null; tab = 0; }); },
     ))),
   ]);
-  Widget shop() => const Center(child: Padding(padding: EdgeInsets.all(24), child: Text('متجر النقاط\nسيتم تفعيله بعد إضافة الحسابات وقاعدة البيانات.', textAlign: TextAlign.center, style: TextStyle(fontSize: 19))));
-  Widget profile() => Center(child: panel(child: const Column(mainAxisSize: MainAxisSize.min, children: [
-    CircleAvatar(radius: 42, backgroundColor: Color(0xFFEDE9FF), child: Icon(Icons.person, size: 44, color: violet)),
-    SizedBox(height: 12), Text('YOUSEF 🔨', style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold)), Text('ملفك الشخصي على هذا الجهاز'),
-  ])));
+  Widget shop() => ListView(padding: const EdgeInsets.all(18), children: [
+    const Text('متجر النقاط', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w800, color: ink)),
+    const SizedBox(height: 6),
+    Row(children: [const Icon(Icons.stars_rounded, color: Color(0xFFFFB703)), const SizedBox(width: 7), Text('رصيدك: $points نقطة', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17))]),
+    const SizedBox(height: 8),
+    const Text('اكسب نقطة عن كل 10 دقائق مذاكرة. اشترِ ثيمًا وفعّله من هنا.', style: TextStyle(color: Colors.black54)),
+    const SizedBox(height: 14),
+    ...products.map((product) {
+      final id = product['id'] as String;
+      final owned = inventory.contains(id);
+      final selected = activeTheme == id;
+      final color = Color(product['color'] as int);
+      return panel(child: Row(children: [
+        CircleAvatar(backgroundColor: color.withOpacity(.13), child: Icon(product['icon'] as IconData, color: color)),
+        const SizedBox(width: 12),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(product['title'] as String, style: const TextStyle(fontWeight: FontWeight.bold)),
+          Text(owned ? 'تمتلك هذا العنصر' : (product['price'].toString() + ' نقطة'), style: const TextStyle(color: Colors.black54)),
+        ])),
+        FilledButton.tonal(
+          onPressed: selected ? null : () => buyProduct(product),
+          child: Text(selected ? 'مفعّل' : owned ? 'استخدم' : 'شراء'),
+        ),
+      ]));
+    }),
+  ]);
+  Widget profile() => ListView(padding: const EdgeInsets.all(18), children: [
+    panel(child: Column(children: [
+      CircleAvatar(radius: 42, backgroundColor: accent.withOpacity(.13), child: Icon(activeTheme == 'crown' ? Icons.workspace_premium : Icons.person, size: 44, color: accent)),
+      const SizedBox(height: 12),
+      const Text('YOUSEF 🔨', style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold)),
+      const Text('اسمك الظاهر داخل التطبيق'),
+      const SizedBox(height: 16),
+      Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+        Column(children: [Text('$points', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)), const Text('النقاط')]),
+        Column(children: [Text(fmt(totalSeconds + (running ? elapsed - baseSeconds : 0)), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)), const Text('إجمالي المذاكرة')]),
+        Column(children: [Text(history.length.toString(), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)), const Text('جلسة')]),
+      ]),
+    ])),
+    const SizedBox(height: 12),
+    panel(child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text('حالة الحساب', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
+      SizedBox(height: 6),
+      Text('حساب محلي على هذا الجهاز. الاسم غير محجوز عالميًا ولا تتم مزامنة البيانات مع أجهزة أخرى حتى نضيف تسجيل الدخول والخادم.', style: TextStyle(color: Colors.black54, height: 1.5)),
+    ])),
+    const SizedBox(height: 12),
+    panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Text('آخر جلسات المذاكرة', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
+      const SizedBox(height: 8),
+      if (history.isEmpty) const Text('لا توجد جلسات مسجلة بعد.', style: TextStyle(color: Colors.black54)),
+      ...history.reversed.take(8).map((entry) {
+        final date = DateTime.tryParse(entry['date'] as String? ?? '');
+        final label = date == null ? 'جلسة مذاكرة' : date.day.toString() + '/' + date.month.toString() + '/' + date.year.toString();
+        return ListTile(dense: true, contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.history, color: violet),
+          title: Text(label),
+          trailing: Text(fmt((entry['seconds'] as num?)?.toInt() ?? 0), style: const TextStyle(fontWeight: FontWeight.bold)),
+        );
+      }),
+    ])),
+  ]);
   @override
   void dispose() { ticker?.cancel(); WidgetsBinding.instance.removeObserver(this); super.dispose(); }
   @override
