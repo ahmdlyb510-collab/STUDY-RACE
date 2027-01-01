@@ -123,7 +123,7 @@ jobs:
           for attempt in 1 2 3 4; do
             log_file="$(mktemp)"
             set +e
-            flutter build apk --debug 2>&1 | tee "$log_file"
+            flutter build apk --release 2>&1 | tee "$log_file"
             build_status=${PIPESTATUS[0]}
             set -e
             if [ "$build_status" -eq 0 ]; then
@@ -143,5 +143,5 @@ jobs:
           exit 1
       - uses: actions/upload-artifact@v4
         with:
-          name: STUDY-RACE-android-debug
-          path: build/app/outputs/flutter-apk/app-debug.apk
+          name: STUDY-RACE-android-release
+          path: build/app/outputs/flutter-apk/app-release.apk
