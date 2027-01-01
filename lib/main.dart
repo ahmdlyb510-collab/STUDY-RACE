@@ -57,7 +57,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     activeTheme = p.getString('activeTheme') ?? 'violet';
     mode = p.getString('mode') ?? '50 + 10';
     final savedParts = mode.split(' + ');
-    target = savedParts.length == 2 ? int.tryParse(savedParts[0]) == null ? null : int.parse(savedParts[0]) * 60 : null;
+    final restoredTarget = p.getInt('targetSeconds');
+    target = restoredTarget == null ? (savedParts.length == 2 ? int.parse(savedParts[0]) * 60 : null) : (restoredTarget < 0 ? null : restoredTarget);
     startedAt = p.getInt('startedAt');
     running = p.getBool('running') ?? false;
     soundOn = p.getBool('soundOn') ?? true;
@@ -72,6 +73,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     await p.setStringList('inventory', inventory);
     await p.setString('activeTheme', activeTheme);
     await p.setString('mode', mode);
+    await p.setInt('targetSeconds', target ?? -1);
     await p.setBool('running', running);
     await p.setBool('soundOn', soundOn);
     if (startedAt == null) { await p.remove('startedAt'); } else { await p.setInt('startedAt', startedAt!); }
@@ -102,6 +104,44 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     await persist();
     if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('مبروك! اشتريت ' + (product['title'] as String))));
   }
+
+  Future<void> chooseCustomDuration() async {
+    final controller = TextEditingController(text: '45');
+    final minutes = await showDialog<int>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('جلسة مخصصة'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(labelText: 'مدة التركيز بالدقائق', suffixText: 'دقيقة'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, int.tryParse(controller.text)), child: const Text('حفظ')),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (minutes == null || minutes < 1 || minutes > 600) return;
+    setState(() { mode = 'مخصص'; target = minutes * 60; });
+    await persist();
+  }
+  Future<void> completeFocus() async {
+    await pause();
+    if (!mounted) return;
+    final parts = mode.split(' + ');
+    final rest = parts.length == 2 ? parts[1] : '5';
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('أحسنت! اكتملت الجلسة 🎉'),
+        content: Text('أنهيت وقت التركيز. خذ استراحة مقترحة لمدة $rest دقائق ثم ابدأ جلسة جديدة.'),
+        actions: [FilledButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('تمام'))],
+      ),
+    );
+  }
   void start() {
     if (running) return;
     startFeedback();
@@ -110,7 +150,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     ticker = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
       setState(() {});
-      if (target != null && elapsed >= target!) pause();
+      if (target != null && elapsed >= target!) completeFocus();
     });
     persist();
   }
@@ -197,7 +237,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     const Text('اختر نظام المذاكرة', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: ink)),
     const SizedBox(height: 9),
     Wrap(spacing: 8, runSpacing: 8, children: modes.map((m) => ChoiceChip(label: Text(m), selected: mode == m, onSelected: (_) async {
-      beep(); setState(() { mode = m; final parts = m.split(' + '); target = parts.length == 2 ? int.parse(parts[0]) * 60 : null; });
+      beep();
+      if (m == 'مخصص') { await chooseCustomDuration(); return; }
+      setState(() { mode = m; final parts = m.split(' + '); target = parts.length == 2 ? int.parse(parts[0]) * 60 : null; });
       await persist();
     })).toList()),
     const SizedBox(height: 12),
@@ -238,9 +280,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     ...modes.map((m) => panel(child: ListTile(contentPadding: EdgeInsets.zero,
       leading: const CircleAvatar(backgroundColor: Color(0xFFEDE9FF), child: Icon(Icons.timer_outlined, color: violet)),
       title: Text(m, style: const TextStyle(fontWeight: FontWeight.bold)),
-      subtitle: Text(m == 'مخصص' ? 'جلسة مفتوحة بدون هدف زمني' : 'مذاكرة + راحة بالدقائق'),
+      subtitle: Text(m == 'مخصص' ? 'اختر مدة التركيز بنفسك' : 'تركيز لمدة ' + m.split(' + ')[0] + ' دقيقة، ثم استراحة مقترحة'),
       trailing: const Icon(Icons.chevron_left),
-      onTap: () async { beep(); setState(() { mode = m; final p = m.split(' + '); target = p.length == 2 ? int.parse(p[0]) * 60 : null; tab = 0; }); await persist(); },
+      onTap: () async { beep(); if (m == 'مخصص') { await chooseCustomDuration(); setState(() => tab = 0); return; } setState(() { mode = m; final p = m.split(' + '); target = p.length == 2 ? int.parse(p[0]) * 60 : null; tab = 0; }); await persist(); },
     ))),
   ]);
   Widget shop() => ListView(padding: const EdgeInsets.all(18), children: [
