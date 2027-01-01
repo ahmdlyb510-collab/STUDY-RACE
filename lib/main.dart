@@ -941,7 +941,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       panel(child: Column(children: [
         const Icon(Icons.groups_rounded, size: 44, color: violet),
         const Text('سجّل الدخول للمنافسة مع أصدقائك.'),
-        FilledButton(onPressed: () => setState(() => tab = 6), child: const Text('الذهاب للحساب')),
+        FilledButton(onPressed: () => setState(() => tab = 4), child: const Text('الذهاب للحساب')),
       ])),
     ]);
     return ListView(padding: const EdgeInsets.all(18), children: [
