@@ -30,8 +30,21 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   String mode = '50 + 10', period = 'اليوم';
   Timer? ticker;
   List<Map<String, dynamic>> history = [];
+  int spentPoints = 0;
+  List<String> inventory = [];
+  String activeTheme = 'violet';
   final modes = ['25 + 5', '30 + 5', '50 + 10', '90 + 15', 'مخصص'];
   int get elapsed => running && startedAt != null ? baseSeconds + (DateTime.now().millisecondsSinceEpoch - startedAt!) ~/ 1000 : baseSeconds;
+  int get earnedPoints => (totalSeconds + (running ? elapsed - baseSeconds : 0)) ~/ 600;
+  int get points => (earnedPoints - spentPoints).clamp(0, 1 << 30);
+  static const products = <Map<String, dynamic>>[
+    {'id': 'violet', 'title': 'الثيم البنفسجي', 'price': 0, 'color': 0xFF7257F5, 'icon': Icons.auto_awesome},
+    {'id': 'ocean', 'title': 'الثيم البحري', 'price': 15, 'color': 0xFF168AAD, 'icon': Icons.water},
+    {'id': 'forest', 'title': 'الثيم الأخضر', 'price': 20, 'color': 0xFF299D70, 'icon': Icons.eco},
+    {'id': 'sunset', 'title': 'الثيم البرتقالي', 'price': 25, 'color': 0xFFE67E22, 'icon': Icons.wb_twilight},
+    {'id': 'crown', 'title': 'شارة التاج', 'price': 30, 'color': 0xFFFFB703, 'icon': Icons.workspace_premium},
+  ];
+  Color get accent => Color((products.firstWhere((e) => e['id'] == activeTheme, orElse: () => products.first)['color'] as int));
   @override
   void initState() { super.initState(); WidgetsBinding.instance.addObserver(this); load(); }
   Future<void> load() async {
@@ -39,6 +52,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     try { history = (jsonDecode(p.getString('history') ?? '[]') as List).map((e) => Map<String,dynamic>.from(e)).toList(); } catch (_) { history = []; }
     baseSeconds = p.getInt('baseSeconds') ?? 0;
     totalSeconds = p.getInt('totalSeconds') ?? 0;
+    spentPoints = p.getInt('spentPoints') ?? 0;
+    inventory = p.getStringList('inventory') ?? [];
+    activeTheme = p.getString('activeTheme') ?? 'violet';
+    mode = p.getString('mode') ?? '50 + 10';
+    final savedParts = mode.split(' + ');
+    target = savedParts.length == 2 ? int.tryParse(savedParts[0]) == null ? null : int.parse(savedParts[0]) * 60 : null;
     startedAt = p.getInt('startedAt');
     running = p.getBool('running') ?? false;
     soundOn = p.getBool('soundOn') ?? true;
@@ -49,6 +68,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final p = await SharedPreferences.getInstance();
     await p.setInt('baseSeconds', baseSeconds);
     await p.setInt('totalSeconds', totalSeconds);
+    await p.setInt('spentPoints', spentPoints);
+    await p.setStringList('inventory', inventory);
+    await p.setString('activeTheme', activeTheme);
+    await p.setString('mode', mode);
     await p.setBool('running', running);
     await p.setBool('soundOn', soundOn);
     if (startedAt == null) { await p.remove('startedAt'); } else { await p.setInt('startedAt', startedAt!); }
