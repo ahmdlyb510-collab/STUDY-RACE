@@ -50,54 +50,6 @@ jobs:
               a = a.replace(marker, marker + chr(10) + '    id("com.google.gms.google-services")', 1)
           app.write_text(a)
           PY
-      - name: Prepare permanent Android release signing key
-        env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-        run: |
-          set -e
-          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
-            echo "Missing GitHub Actions secrets: KEYSTORE_BASE64 and/or KEYSTORE_PASSWORD"
-            exit 1
-          fi
-          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > android/app/upload-keystore.jks
-          cat > android/key.properties <<EOF
-          storePassword=$KEYSTORE_PASSWORD
-          keyPassword=$KEYSTORE_PASSWORD
-          keyAlias=study-race-upload
-          storeFile=upload-keystore.jks
-          EOF
-      - name: Configure permanent release signing
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path("android/app/build.gradle.kts")
-          s = p.read_text()
-          if "val keystoreProperties = Properties()" not in s:
-              imports = 'import java.io.FileInputStream\nimport java.util.Properties\n\n'
-              s = imports + '''val keystoreProperties = Properties()
-          val keystorePropertiesFile = rootProject.file("key.properties")
-          if (keystorePropertiesFile.exists()) {
-              keystoreProperties.load(FileInputStream(keystorePropertiesFile))
-          }
-
-          ''' + s
-          if 'create("release")' not in s:
-              s = s.replace('android {', '''android {
-              signingConfigs {
-                  create("release") {
-                      keyAlias = keystoreProperties["keyAlias"] as String
-                      keyPassword = keystoreProperties["keyPassword"] as String
-                      storeFile = file(keystoreProperties["storeFile"] as String)
-                      storePassword = keystoreProperties["storePassword"] as String
-                  }
-              }''', 1)
-          s = s.replace('signingConfig = signingConfigs.debug', 'signingConfig = signingConfigs.getByName("release")')
-          s = s.replace('signingConfig = signingConfigs.getByName("debug")', 'signingConfig = signingConfigs.getByName("release")')
-          if 'signingConfig = signingConfigs.getByName("release")' not in s:
-              raise SystemExit("Could not attach the release signing configuration")
-          p.write_text(s)
-          PY
       - name: Set simple adaptive STUDY RACE launcher icon
         run: |
           mkdir -p android/app/src/main/res/drawable android/app/src/main/res/mipmap-anydpi-v26
@@ -171,7 +123,7 @@ jobs:
           for attempt in 1 2 3 4; do
             log_file="$(mktemp)"
             set +e
-            flutter build apk --release 2>&1 | tee "$log_file"
+            flutter build apk --debug 2>&1 | tee "$log_file"
             build_status=${PIPESTATUS[0]}
             set -e
             if [ "$build_status" -eq 0 ]; then
@@ -189,12 +141,7 @@ jobs:
             fi
           done
           exit 1
-      - name: Print APK signing certificate fingerprints
-        run: |
-          APK=build/app/outputs/flutter-apk/app-release.apk
-          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
-          "$APKSIGNER" verify --print-certs "$APK"
       - uses: actions/upload-artifact@v4
         with:
-          name: STUDY-RACE-android
-          path: build/app/outputs/flutter-apk/app-release.apk
+          name: STUDY-RACE-android-debug
+          path: build/app/outputs/flutter-apk/app-debug.apk
