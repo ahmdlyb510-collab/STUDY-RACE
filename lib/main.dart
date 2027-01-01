@@ -164,6 +164,57 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   int get currentLevel => levelForPoints(points);
   String get titleForLevel(int level) => rankTitles[(level - 1).clamp(0, 99).toInt()];
   String get currentTitle => titleForLevel(currentLevel);
+  int longestStudyStreak(List<String> dayKeys) {
+    final days = dayKeys.toSet().map((key) => DateTime.tryParse(key)).whereType<DateTime>().toList()..sort();
+    var best = 0, run = 0;
+    DateTime? previous;
+    for (final day in days) {
+      final date = DateTime(day.year, day.month, day.day);
+      if (previous != null && date.difference(previous).inDays == 1) {
+        run++;
+      } else {
+        run = 1;
+      }
+      if (run > best) best = run;
+      previous = date;
+    }
+    return best;
+  }
+  List<String> achievementBadges(Map<String, dynamic> stats) {
+    final sessions = (stats['sessionCount'] as num?)?.toInt() ?? 0;
+    final total = (stats['totalSeconds'] as num?)?.toInt() ?? 0;
+    final longest = (stats['longestSessionSeconds'] as num?)?.toInt() ?? 0;
+    final days = (stats['studyDays'] as List?)?.whereType<String>().toList() ?? <String>[];
+    final streak = longestStudyStreak(days);
+    final wins = (stats['challengeWins'] as num?)?.toInt() ?? 0;
+    final badges = <String>[];
+    if (sessions >= 1) badges.add('🌱 أول جلسة');
+    if (sessions >= 10) badges.add('🎯 10 جلسات');
+    if (sessions >= 50) badges.add('🔥 50 جلسة');
+    if (sessions >= 100) badges.add('💎 100 جلسة');
+    if (longest >= 3600) badges.add('⏳ ساعة تركيز');
+    if (longest >= 7200) badges.add('🧠 ساعتان تركيز');
+    if (total >= 36000) badges.add('📚 10 ساعات مذاكرة');
+    if (total >= 180000) badges.add('🏅 50 ساعة مذاكرة');
+    if (total >= 360000) badges.add('👑 100 ساعة مذاكرة');
+    if (days.length >= 3) badges.add('📅 3 أيام نشاط');
+    if (days.length >= 7) badges.add('🗓️ أسبوع نشاط');
+    if (streak >= 3) badges.add('⚡ سلسلة 3 أيام');
+    if (streak >= 7) badges.add('🌟 سلسلة 7 أيام');
+    if (wins >= 1) badges.add('🥇 أول فوز تحدي');
+    if (wins >= 5) badges.add('🏆 5 انتصارات');
+    if (wins >= 10) badges.add('👑 10 انتصارات');
+    return badges;
+  }
+  List<String> lockedChallengeAchievements(Map<String, dynamic> stats) {
+    final wins = (stats['challengeWins'] as num?)?.toInt() ?? 0;
+    return [
+      if (wins < 1) '🥇 أول فوز تحدي',
+      if (wins < 5) '🏆 5 انتصارات',
+      if (wins < 10) '👑 10 انتصارات',
+    ];
+  }
+
   static const products = <Map<String, dynamic>>[
     {'id': 'violet', 'title': 'الثيم البنفسجي', 'price': 0, 'color': 0xFF7257F5, 'icon': Icons.auto_awesome},
     {'id': 'ocean', 'title': 'الثيم البحري', 'price': 15, 'color': 0xFF168AAD, 'icon': Icons.water},
@@ -309,12 +360,24 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         'seconds': seconds,
         'createdAt': FieldValue.serverTimestamp(),
       });
-      await profileRef.set({
-        'uid': user.uid,
-        'username': username,
-        'totalSeconds': FieldValue.increment(seconds),
-        'updatedAt': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
+      final today = DateTime.now();
+      final dayKey = '${today.year.toString().padLeft(4, '0')}-${today.month.toString().padLeft(2, '0')}-${today.day.toString().padLeft(2, '0')}';
+      await db.runTransaction((transaction) async {
+        final profileSnapshot = await transaction.get(profileRef);
+        final data = profileSnapshot.data() ?? <String, dynamic>{};
+        final oldTotal = (data['totalSeconds'] as num?)?.toInt() ?? 0;
+        final oldSessions = (data['sessionCount'] as num?)?.toInt() ?? 0;
+        final oldLongest = (data['longestSessionSeconds'] as num?)?.toInt() ?? 0;
+        transaction.set(profileRef, {
+          'uid': user.uid,
+          'username': username,
+          'totalSeconds': oldTotal + seconds,
+          'sessionCount': oldSessions + 1,
+          'longestSessionSeconds': math.max(oldLongest, seconds),
+          'studyDays': FieldValue.arrayUnion([dayKey]),
+          'updatedAt': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
+      });
     } catch (_) {
       if (mounted && !cloudErrorShown) {
         cloudErrorShown = true;
@@ -571,11 +634,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   final mine = row['uid'] == user.uid;
                   final uid = row['uid'] as String;
                   final playerLevel = levelForPoints(lifetimePoints[uid] ?? ((row['seconds'] as int) ~/ 600));
+                  final profileData = profileSnapshot.data?.docs.where((doc) => doc.id == uid).map((doc) => doc.data()).firstOrNull ?? <String, dynamic>{};
+                  final badges = achievementBadges(profileData).take(3).toList();
                   return panel(child: Row(children: [
                     SizedBox(width: 42, child: Text(medal, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold))),
                     Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text('${row['username']}${mine ? ' 🔨' : ''}', style: TextStyle(fontWeight: FontWeight.bold, color: mine ? violet : ink)),
                       Text('المستوى $playerLevel • ${titleForLevel(playerLevel)}', style: TextStyle(fontSize: 11, color: mine ? violet : Colors.black54)),
+                      if (badges.isNotEmpty) Wrap(spacing: 4, runSpacing: 2, children: badges.map((badge) => Text(badge, style: const TextStyle(fontSize: 10, color: Colors.black54))).toList()),
                     ])),
                     Text(fmt(row['seconds'] as int), style: const TextStyle(fontWeight: FontWeight.bold)),
                   ]));
@@ -660,6 +726,33 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         Column(children: [Text(fmt(totalSeconds + (running ? elapsed - baseSeconds : 0)), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)), const Text('إجمالي المذاكرة')]),
         Column(children: [Text(history.length.toString(), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)), const Text('جلسة')]),
       ]),
+    ])),
+    const SizedBox(height: 12),
+    panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Text('إنجازاتك', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
+      const SizedBox(height: 8),
+      ...achievementBadges({
+        'sessionCount': history.length,
+        'totalSeconds': totalSeconds + (running ? elapsed - baseSeconds : 0),
+        'longestSessionSeconds': history.fold<int>(0, (best, entry) => math.max(best, (entry['seconds'] as num?)?.toInt() ?? 0)),
+        'studyDays': history.map((entry) {
+          final date = DateTime.tryParse(entry['date'] as String? ?? '');
+          return date == null ? '' : '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+        }).where((key) => key.isNotEmpty).toSet().toList(),
+      }).map((badge) => Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Text(badge))),
+      if (achievementBadges({
+        'sessionCount': history.length,
+        'totalSeconds': totalSeconds,
+        'longestSessionSeconds': history.fold<int>(0, (best, entry) => math.max(best, (entry['seconds'] as num?)?.toInt() ?? 0)),
+        'studyDays': history.map((entry) {
+          final date = DateTime.tryParse(entry['date'] as String? ?? '');
+          return date == null ? '' : '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+        }).where((key) => key.isNotEmpty).toSet().toList(),
+      }).isEmpty) const Text('ابدأ جلسات المذاكرة لفتح إنجازاتك!'),
+      const Divider(),
+      const Text('إنجازات التحديات', style: TextStyle(fontWeight: FontWeight.bold)),
+      const Text('🥇 أول فوز • 🏆 5 انتصارات • 👑 10 انتصارات', style: TextStyle(color: Colors.black54, fontSize: 12)),
+      const Text('ستُفعّل عند إضافة نظام التحديات بين اللاعبين.', style: TextStyle(color: Colors.black54, fontSize: 11)),
     ])),
     const SizedBox(height: 12),
     panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
