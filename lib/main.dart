@@ -802,9 +802,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           final rows = totals.values.toList()..sort((a,b) => (b['seconds'] as int).compareTo(a['seconds'] as int));
           final myIndex = rows.indexWhere((e) => e['uid'] == user.uid);
           final rank = myIndex < 0 ? null : myIndex + 1;
-          if (rank != null && previousRank != null && rank < previousRank!) {
+          if (rank != null && previousRank != null && rank != previousRank) {
+            final improved = rank < previousRank!;
             WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('مبروك! تقدمت إلى المركز $rank 🏆')));
+              if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(improved ? 'مبروك! تقدمت إلى المركز $rank 🏆' : 'أحد المنافسين تجاوزك! أصبحت في المركز $rank. ارجع للمنافسة 💪')));
             });
           }
           if (rank != null) previousRank = rank;
