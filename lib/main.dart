@@ -14,7 +14,6 @@ import 'package:image_picker/image_picker.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp();
-  await GoogleSignIn.instance.initialize(serverClientId: '889287287333-a6kukc8j02c78bquomq5bssbrgt73i04.apps.googleusercontent.com');
   runApp(const StudyRaceApp());
 }
 const ink = Color(0xFF10182B), violet = Color(0xFF7257F5), mint = Color(0xFF35D6B0);
@@ -118,35 +117,133 @@ class _LaunchScreenState extends State<LaunchScreen> with SingleTickerProviderSt
   );
 }
 
-class AuthGate extends StatelessWidget {
+class AuthGate extends StatefulWidget {
   const AuthGate({super.key});
-  Future<void> signIn(BuildContext context) async {
+  @override
+  State<AuthGate> createState() => _AuthGateState();
+}
+class _AuthGateState extends State<AuthGate> {
+  final nameController = TextEditingController();
+  final usernameController = TextEditingController();
+  Uint8List? photoBytes;
+  bool creating = false;
+
+  Future<void> choosePhoto() async {
+    final picked = await ImagePicker().pickImage(
+      source: ImageSource.gallery, imageQuality: 30, maxWidth: 360, maxHeight: 360);
+    if (picked == null) return;
+    final bytes = await picked.readAsBytes();
+    if (bytes.length > 500000) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('الصورة كبيرة، اختر صورة أصغر.')));
+      return;
+    }
+    if (mounted) setState(() => photoBytes = bytes);
+  }
+
+  Future<void> createProfile() async {
+    final name = nameController.text.trim();
+    final handle = usernameController.text.trim().toLowerCase();
+    if (name.length < 2 || name.length > 30) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('اكتب اسمًا من حرفين إلى 30 حرفًا.')));
+      return;
+    }
+    if (!RegExp(r'^[a-z0-9_]{3,18}$').hasMatch(handle)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('اسم المستخدم: 3-18 حرفًا إنجليزيًا أو رقمًا أو _.')));
+      return;
+    }
+    setState(() => creating = true);
     try {
-      final account = await GoogleSignIn.instance.authenticate();
-      final token = account.authentication.idToken;
-      if (token == null || token.isEmpty) throw StateError('Google ID token is missing');
-      await FirebaseAuth.instance.signInWithCredential(GoogleAuthProvider.credential(idToken: token));
+      final credential = await FirebaseAuth.instance.signInAnonymously();
+      final user = credential.user!;
+      final db = FirebaseFirestore.instance;
+      final profileRef = db.collection('profiles').doc(user.uid);
+      final usernameRef = db.collection('usernames').doc(handle);
+      final photoUrl = photoBytes == null ? null : 'data:image/jpeg;base64,${base64Encode(photoBytes!)}';
+      await db.runTransaction((tx) async {
+        final existing = await tx.get(usernameRef);
+        if (existing.exists) throw StateError('username-taken');
+        tx.set(usernameRef, {'uid': user.uid});
+        tx.set(profileRef, {
+          'uid': user.uid,
+          'username': handle,
+          'usernameLower': handle,
+          'displayName': name,
+          'schoolGrade': '',
+          'photoUrl': photoUrl,
+          'createdAt': FieldValue.serverTimestamp(),
+          'totalSeconds': 0,
+        });
+      });
+    } on StateError {
+      await FirebaseAuth.instance.signOut();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('اسم المستخدم مستخدم بالفعل، اختر اسمًا آخر.')));
     } catch (error) {
-      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذر تسجيل الدخول: $error')));
+      await FirebaseAuth.instance.signOut();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('تعذر إنشاء الحساب: $error')));
+    } finally {
+      if (mounted) setState(() => creating = false);
     }
   }
+
+  @override
+  void dispose() {
+    nameController.dispose();
+    usernameController.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) => StreamBuilder<User?>(
     stream: FirebaseAuth.instance.authStateChanges(),
     builder: (context, snapshot) {
-      if (snapshot.connectionState == ConnectionState.waiting) return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      if (creating || snapshot.connectionState == ConnectionState.waiting) {
+        return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      }
       if (snapshot.data != null) return const HomePage();
       return Scaffold(
         backgroundColor: const Color(0xFF10265C),
-        body: SafeArea(child: Center(child: Padding(padding: const EdgeInsets.all(28), child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Icon(Icons.menu_book_rounded, size: 76, color: Color(0xFFFFC83D)),
-          const SizedBox(height: 18),
-          const Text('STUDY RACE', style: TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w900, letterSpacing: 1)),
-          const SizedBox(height: 10),
-          const Text('سجّل دخولك وابدأ سباق المذاكرة', textAlign: TextAlign.center, style: TextStyle(color: Colors.white70, fontSize: 16)),
-          const SizedBox(height: 26),
-          SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: () => signIn(context), icon: const Icon(Icons.login), label: const Text('تسجيل الدخول باستخدام Google'), style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: const Color(0xFF10265C), padding: const EdgeInsets.symmetric(vertical: 16)))),
-        ])))),
+        body: SafeArea(child: Center(child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Icon(Icons.menu_book_rounded, size: 68, color: Color(0xFFFFC83D)),
+            const SizedBox(height: 12),
+            const Text('STUDY RACE', style: TextStyle(color: Colors.white, fontSize: 29, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 8),
+            const Text('أنشئ ملفك وابدأ المنافسة', style: TextStyle(color: Colors.white70, fontSize: 16)),
+            const SizedBox(height: 22),
+            GestureDetector(
+              onTap: choosePhoto,
+              child: CircleAvatar(
+                radius: 43,
+                backgroundColor: Colors.white,
+                backgroundImage: photoBytes == null ? null : MemoryImage(photoBytes!),
+                child: photoBytes == null ? const Icon(Icons.add_a_photo, size: 30, color: Color(0xFF10265C)) : null,
+              ),
+            ),
+            const SizedBox(height: 8),
+            const Text('اضغط لإضافة صورتك (اختياري)', style: TextStyle(color: Colors.white70)),
+            const SizedBox(height: 16),
+            TextField(controller: nameController, maxLength: 30,
+              decoration: const InputDecoration(filled: true, fillColor: Colors.white, labelText: 'اسمك الظاهر', border: OutlineInputBorder())),
+            const SizedBox(height: 8),
+            TextField(controller: usernameController, maxLength: 18,
+              textDirection: TextDirection.ltr,
+              decoration: const InputDecoration(filled: true, fillColor: Colors.white, labelText: 'اسم المستخدم', hintText: 'yousef_7', border: OutlineInputBorder())),
+            const SizedBox(height: 14),
+            SizedBox(width: double.infinity, child: FilledButton(
+              onPressed: creating ? null : createProfile,
+              style: FilledButton.styleFrom(backgroundColor: const Color(0xFFFFC83D), foregroundColor: const Color(0xFF10265C), padding: const EdgeInsets.symmetric(vertical: 15)),
+              child: const Text('إنشاء الحساب والدخول', style: TextStyle(fontWeight: FontWeight.bold))),
+            ),
+            const SizedBox(height: 10),
+            const Text('لا تحتاج إلى حساب Google أو بريد إلكتروني.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white60, fontSize: 12)),
+          ]),
+        ))),
       );
     },
   );
@@ -752,7 +849,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   Future<void> signOut() async {
-    await GoogleSignIn.instance.signOut();
     await FirebaseAuth.instance.signOut();
     if (mounted) setState(() {});
   }
@@ -1178,15 +1274,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     ])),
     const SizedBox(height: 12),
     panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const Text('حساب Google', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
+      const Text('حسابك', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
       const SizedBox(height: 8),
       if (user == null) ...[
-        const Text('سجّل الدخول واختر اسم مستخدم فريد للمشاركة في لوحة المتصدرين.', style: TextStyle(color: Colors.black54)),
+        const Text('أنشئ ملفك باسم وصورة واسم مستخدم للمشاركة في لوحة المتصدرين.', style: TextStyle(color: Colors.black54)),
         const SizedBox(height: 10),
         SizedBox(width: double.infinity, child: FilledButton.icon(
           onPressed: signInWithGoogle,
           icon: const Icon(Icons.login),
-          label: const Text('تسجيل الدخول باستخدام Google'),
+          label: const Text('إنشاء حساب'),
         )),
       ] else ...[
         Text(user.displayName ?? 'تم تسجيل الدخول', style: const TextStyle(fontWeight: FontWeight.w600)),
