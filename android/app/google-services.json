@@ -14,11 +14,11 @@
       },
       "oauth_client": [
         {
-          "client_id": "889287287333-vcb9m8duarui0mcnphfrupc0a8h5d487.apps.googleusercontent.com",
+          "client_id": "889287287333-iut25p61h9os0th9nif0j3jacotvjopv.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
             "package_name": "com.study.race.study_race",
-            "certificate_hash": "f5d65723f3dbd4e31b3ef5e3ad17433734f0e119"
+            "certificate_hash": "9a722c509266f6d938fdee411e91a9fe1f783b78"
           }
         },
         {
