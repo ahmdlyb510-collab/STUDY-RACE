@@ -54,7 +54,7 @@ class _LaunchScreenState extends State<LaunchScreen> with SingleTickerProviderSt
       if (!mounted) return;
       Navigator.of(context).pushReplacement(PageRouteBuilder(
         transitionDuration: const Duration(milliseconds: 850),
-        pageBuilder: (_, animation, __) => const HomePage(),
+        pageBuilder: (_, animation, __) => const AuthGate(),
         transitionsBuilder: (_, animation, __, child) => FadeTransition(
           opacity: animation,
           child: SlideTransition(
@@ -104,6 +104,40 @@ class _LaunchScreenState extends State<LaunchScreen> with SingleTickerProviderSt
         ]),
       ),
     )),
+  );
+}
+
+class AuthGate extends StatelessWidget {
+  const AuthGate({super.key});
+  Future<void> signIn(BuildContext context) async {
+    try {
+      final account = await GoogleSignIn.instance.authenticate();
+      final token = account.authentication.idToken;
+      if (token == null || token.isEmpty) throw StateError('Google ID token is missing');
+      await FirebaseAuth.instance.signInWithCredential(GoogleAuthProvider.credential(idToken: token));
+    } catch (error) {
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذر تسجيل الدخول: $error')));
+    }
+  }
+  @override
+  Widget build(BuildContext context) => StreamBuilder<User?>(
+    stream: FirebaseAuth.instance.authStateChanges(),
+    builder: (context, snapshot) {
+      if (snapshot.connectionState == ConnectionState.waiting) return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      if (snapshot.data != null) return const HomePage();
+      return Scaffold(
+        backgroundColor: const Color(0xFF10265C),
+        body: SafeArea(child: Center(child: Padding(padding: const EdgeInsets.all(28), child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.menu_book_rounded, size: 76, color: Color(0xFFFFC83D)),
+          const SizedBox(height: 18),
+          const Text('STUDY RACE', style: TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w900, letterSpacing: 1)),
+          const SizedBox(height: 10),
+          const Text('سجّل دخولك وابدأ سباق المذاكرة', textAlign: TextAlign.center, style: TextStyle(color: Colors.white70, fontSize: 16)),
+          const SizedBox(height: 26),
+          SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: () => signIn(context), icon: const Icon(Icons.login), label: const Text('تسجيل الدخول باستخدام Google'), style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: const Color(0xFF10265C), padding: const EdgeInsets.symmetric(vertical: 16)))),
+        ])))),
+      );
+    },
   );
 }
 
