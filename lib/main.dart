@@ -36,7 +36,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   final modes = ['25 + 5', '30 + 5', '50 + 10', '90 + 15', 'مخصص'];
   int get elapsed => running && startedAt != null ? baseSeconds + (DateTime.now().millisecondsSinceEpoch - startedAt!) ~/ 1000 : baseSeconds;
   int get earnedPoints => (totalSeconds + (running ? elapsed - baseSeconds : 0)) ~/ 600;
-  int get points => (earnedPoints - spentPoints).clamp(0, 1 << 30);
+  int get points => (earnedPoints - spentPoints).clamp(0, 1 << 30).toInt();
   static const products = <Map<String, dynamic>>[
     {'id': 'violet', 'title': 'الثيم البنفسجي', 'price': 0, 'color': 0xFF7257F5, 'icon': Icons.auto_awesome},
     {'id': 'ocean', 'title': 'الثيم البحري', 'price': 15, 'color': 0xFF168AAD, 'icon': Icons.water},
@@ -90,7 +90,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (inventory.contains(id)) {
       setState(() => activeTheme = id);
       await persist();
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تم تفعيل ' + product['title'] as String)));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تم تفعيل ' + (product['title'] as String))));
       return;
     }
     final price = product['price'] as int;
@@ -151,7 +151,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   );
   Widget timerPage() => ListView(padding: const EdgeInsets.fromLTRB(18, 12, 18, 22), children: [
     Container(padding: const EdgeInsets.all(22), decoration: BoxDecoration(borderRadius: BorderRadius.circular(28),
-      gradient: const LinearGradient(begin: Alignment.topRight, end: Alignment.bottomLeft, colors: [Color(0xFF171F3B), Color(0xFF5742C8), Color(0xFF8068FF)])),
+      gradient: LinearGradient(begin: Alignment.topRight, end: Alignment.bottomLeft, colors: [ink, accent, accent.withOpacity(.82)])),
       child: Column(children: [
         Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
           const Text('مساحة إنجازك', style: TextStyle(color: Colors.white70, fontSize: 15)),
@@ -240,7 +240,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       title: Text(m, style: const TextStyle(fontWeight: FontWeight.bold)),
       subtitle: Text(m == 'مخصص' ? 'جلسة مفتوحة بدون هدف زمني' : 'مذاكرة + راحة بالدقائق'),
       trailing: const Icon(Icons.chevron_left),
-      onTap: () { beep(); setState(() { mode = m; final p = m.split(' + '); target = p.length == 2 ? int.parse(p[0]) * 60 : null; tab = 0; }); },
+      onTap: () async { beep(); setState(() { mode = m; final p = m.split(' + '); target = p.length == 2 ? int.parse(p[0]) * 60 : null; tab = 0; }); await persist(); },
     ))),
   ]);
   Widget shop() => ListView(padding: const EdgeInsets.all(18), children: [
