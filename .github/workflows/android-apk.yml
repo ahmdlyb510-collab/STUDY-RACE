@@ -74,7 +74,7 @@ jobs:
           p = Path("android/app/build.gradle.kts")
           s = p.read_text()
           if "val keystoreProperties = Properties()" not in s:
-              imports = 'import java.io.FileInputStream\\nimport java.util.Properties\\n\\n'
+              imports = 'import java.io.FileInputStream\nimport java.util.Properties\n\n'
               s = imports + '''val keystoreProperties = Properties()
           val keystorePropertiesFile = rootProject.file("key.properties")
           if (keystorePropertiesFile.exists()) {
