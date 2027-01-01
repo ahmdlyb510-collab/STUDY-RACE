@@ -934,6 +934,47 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       panel(child: Text('مستواك الحالي: $currentLevel • $currentTitle', style: const TextStyle(fontWeight: FontWeight.bold))),
     ]);
   }
+
+  Widget teamLeaderboard() => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+    stream: FirebaseFirestore.instance.collection('teams').snapshots(),
+    builder: (context, teamSnapshot) {
+      if (teamSnapshot.hasError) return panel(child: const Text('تعذر تحميل ترتيب الفرق.'));
+      if (!teamSnapshot.hasData) return const Center(child: CircularProgressIndicator());
+      return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: FirebaseFirestore.instance.collection('study_sessions').orderBy('createdAt', descending: true).limit(500).snapshots(),
+        builder: (context, sessionSnapshot) {
+          final now = DateTime.now();
+          final secondsByUser = <String, int>{};
+          for (final doc in sessionSnapshot.data?.docs ?? <QueryDocumentSnapshot<Map<String, dynamic>>>[]) {
+            final data = doc.data(); final stamp = data['createdAt']; final uid = data['uid'] as String? ?? '';
+            if (stamp is Timestamp && !stamp.toDate().isAfter(now) && now.difference(stamp.toDate()).inDays < 30) {
+              secondsByUser[uid] = (secondsByUser[uid] ?? 0) + ((data['seconds'] as num?)?.toInt() ?? 0);
+            }
+          }
+          final rows = teamSnapshot.data!.docs.map((doc) {
+            final data = doc.data();
+            final members = (data['members'] as List? ?? []).whereType<String>();
+            final score = members.fold<int>(0, (sum, uid) => sum + (secondsByUser[uid] ?? 0));
+            return {'name': data['name'] as String? ?? 'فريق', 'score': score, 'count': members.length};
+          }).toList()..sort((a,b) => (b['score'] as int).compareTo(a['score'] as int));
+          if (rows.isEmpty) return panel(child: const Text('لا توجد فرق بعد. أنشئ أول فريق!'));
+          return Column(children: rows.take(10).toList().asMap().entries.map((entry) {
+            final row = entry.value;
+            final index = entry.key;
+            return panel(child: Row(children: [
+              SizedBox(width: 34, child: Text(index == 0 ? '🏆' : '${index + 1}.', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18))),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(row['name'] as String, style: const TextStyle(fontWeight: FontWeight.bold)),
+                Text('${row['count']} أعضاء', style: const TextStyle(color: Colors.black54, fontSize: 11)),
+              ])),
+              Text(fmt(row['score'] as int), style: const TextStyle(fontWeight: FontWeight.bold)),
+            ]));
+          }).toList());
+        },
+      );
+    },
+  );
+
   Widget competitions() {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return ListView(padding: const EdgeInsets.all(18), children: [
@@ -987,6 +1028,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           }).toList());
         },
       ),
+      const SizedBox(height: 12),
+      const Text('ترتيب الفرق • آخر 30 يومًا', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+      teamLeaderboard(),
       const SizedBox(height: 12),
       const Text('فريقي', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
       StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
