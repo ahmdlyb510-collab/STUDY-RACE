@@ -76,6 +76,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     soundOn = p.getBool('soundOn') ?? true;
     if (running && startedAt != null) ticker = Timer.periodic(const Duration(seconds: 1), (_) { if (mounted) setState(() {}); });
     if (mounted) setState(() {});
+    if (FirebaseAuth.instance.currentUser != null) await claimUsername();
   }
   Future<void> persist() async {
     final p = await SharedPreferences.getInstance();
