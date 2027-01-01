@@ -949,15 +949,22 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     }
                   }
                   final badges = achievementBadges(profileData).take(3).toList();
-                  return panel(child: Row(children: [
-                    SizedBox(width: 42, child: Text(medal, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold))),
+                  final photo = profileData['photoUrl'] as String?;
+                  final shownName = (profileData['displayName'] as String?)?.trim();
+                  final gold = place == 1;
+                  return Card(color: gold ? const Color(0xFFFFF4CF) : Colors.white, elevation: gold ? 2 : 0, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22), side: BorderSide(color: gold ? const Color(0xFFE6B82E) : Colors.transparent, width: gold ? 2 : 0)), child: Padding(padding: const EdgeInsets.all(14), child: Row(children: [
+                    CircleAvatar(radius: 25, backgroundColor: gold ? const Color(0xFFFFD75E) : const Color(0xFFEDE9FF), backgroundImage: photo != null && photo.isNotEmpty ? NetworkImage(photo) : null, child: photo == null || photo.isEmpty ? Icon(Icons.person, color: gold ? const Color(0xFF8A5A00) : violet) : null),
+                    const SizedBox(width: 10),
+                    SizedBox(width: 34, child: Text(medal, style: TextStyle(fontSize: gold ? 24 : 20, fontWeight: FontWeight.bold, color: gold ? const Color(0xFF9A6800) : ink))),
                     Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('${row['username']}${mine ? ' 🔨' : ''}', style: TextStyle(fontWeight: FontWeight.bold, color: mine ? violet : ink)),
+                      Text(shownName == null || shownName.isEmpty ? '${row['username']}' : shownName, style: TextStyle(fontWeight: FontWeight.bold, color: gold ? const Color(0xFF805400) : mine ? violet : ink)),
+                      Text('@${row['username']}${mine && username.toUpperCase() == 'YOUSEF' ? ' 🔨' : ''}', style: const TextStyle(fontSize: 11, color: Colors.black54)),
+                      if ((profileData['schoolGrade'] as String? ?? '').isNotEmpty) Text(profileData['schoolGrade'] as String, style: const TextStyle(fontSize: 11, color: violet)),
                       Text('المستوى $playerLevel • ${titleForLevel(playerLevel)}', style: TextStyle(fontSize: 11, color: mine ? violet : Colors.black54)),
                       if (badges.isNotEmpty) Wrap(spacing: 4, runSpacing: 2, children: badges.map((badge) => Text(badge, style: const TextStyle(fontSize: 10, color: Colors.black54))).toList()),
                     ])),
-                    Text(fmt(row['seconds'] as int), style: const TextStyle(fontWeight: FontWeight.bold)),
-                  ]));
+                    Text(fmt(row['seconds'] as int), style: TextStyle(fontWeight: FontWeight.bold, color: gold ? const Color(0xFF805400) : ink)),
+                  ])));
                 }),
               ]);
             },
@@ -976,6 +983,48 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       trailing: const Icon(Icons.chevron_left),
       onTap: () async { beep(); if (m == 'مخصص') { await chooseCustomDuration(); setState(() => tab = 0); return; } setState(() { mode = m; final p = m.split(' + '); target = p.length == 2 ? int.parse(p[0]) * 60 : null; tab = 0; }); await persist(); },
     ))),
+    const SizedBox(height: 18),
+    Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+      const Text('تحديات اللاعبين', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+      FilledButton.icon(onPressed: openChallengeDialog, icon: const Icon(Icons.flag), label: const Text('تحدٍ جديد')),
+    ]),
+    const SizedBox(height: 8),
+    if (FirebaseAuth.instance.currentUser == null)
+      panel(child: const Text('سجّل الدخول لإرسال واستقبال التحديات.'))
+    else
+      StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: FirebaseFirestore.instance.collection('challenges').where('members', arrayContains: FirebaseAuth.instance.currentUser!.uid).snapshots(),
+        builder: (context, snapshot) {
+          if (snapshot.hasError) return panel(child: const Text('تعذر تحميل التحديات. تحقق من قواعد Firestore.'));
+          if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+          final docs = snapshot.data!.docs.toList()
+            ..sort((a, b) => ((b.data()['createdAt'] as Timestamp?)?.millisecondsSinceEpoch ?? 0).compareTo((a.data()['createdAt'] as Timestamp?)?.millisecondsSinceEpoch ?? 0));
+          if (docs.isEmpty) return panel(child: const Text('لا توجد تحديات بعد. أرسل أول دعوة!'));
+          final uid = FirebaseAuth.instance.currentUser!.uid;
+          return Column(children: docs.map((doc) {
+            final data = doc.data();
+            final incoming = data['toUid'] == uid;
+            final other = incoming ? (data['fromName'] ?? 'لاعب') : (data['toName'] ?? 'لاعب');
+            final status = data['status'] as String? ?? 'pending';
+            final hours = (data['durationHours'] as num?)?.toInt() ?? 24;
+            return panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                const Icon(Icons.sports_score, color: violet),
+                const SizedBox(width: 8),
+                Expanded(child: Text('${incoming ? 'تحدٍ من' : 'دعوة إلى'} $other', style: const TextStyle(fontWeight: FontWeight.bold))),
+                Text(hours == 1 ? 'ساعة' : hours == 24 ? 'يوم' : 'أسبوع', style: const TextStyle(color: Colors.black54)),
+              ]),
+              const SizedBox(height: 6),
+              Text(status == 'pending' ? (incoming ? 'بانتظار ردك' : 'بانتظار قبول اللاعب') : status == 'accepted' ? 'تم قبول التحدي 🏁' : status == 'declined' ? 'تم رفض التحدي' : status),
+              if (incoming && status == 'pending') Row(children: [
+                TextButton(onPressed: () => answerChallenge(doc.id, 'declined'), child: const Text('رفض')),
+                const SizedBox(width: 8),
+                FilledButton(onPressed: () => answerChallenge(doc.id, 'accepted'), child: const Text('قبول')),
+              ]),
+            ]));
+          }).toList());
+        },
+      ),
   ]);
   Widget shop() {
     final current = currentLevel;
