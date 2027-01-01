@@ -85,6 +85,23 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final h = v ~/ 3600, m = (v % 3600) ~/ 60, s = v % 60;
     return '${h.toString().padLeft(2,'0')}:${m.toString().padLeft(2,'0')}:${s.toString().padLeft(2,'0')}';
   }
+  Future<void> buyProduct(Map<String, dynamic> product) async {
+    final id = product['id'] as String;
+    if (inventory.contains(id)) {
+      setState(() => activeTheme = id);
+      await persist();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تم تفعيل ' + product['title'] as String)));
+      return;
+    }
+    final price = product['price'] as int;
+    if (points < price) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('نقاطك غير كافية. واصل المذاكرة لجمع نقاط أكثر.')));
+      return;
+    }
+    setState(() { spentPoints += price; inventory.add(id); activeTheme = id; });
+    await persist();
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('مبروك! اشتريت ' + (product['title'] as String))));
+  }
   void start() {
     if (running) return;
     startFeedback();
