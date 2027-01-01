@@ -16,8 +16,27 @@ jobs:
       - run: flutter create . --platforms android --org com.study.race --project-name study_race
       - name: Configure Firebase for Android
         run: |
-          sed -i '/id "org.jetbrains.kotlin.android" version/i\            id "com.google.gms.google-services" version "4.4.2" apply false' android/settings.gradle
-          sed -i '/id "dev.flutter.flutter-gradle-plugin"/a\    id "com.google.gms.google-services"' android/app/build.gradle
+          python3 - <<'PY'
+          from pathlib import Path
+          settings = Path("android/settings.gradle.kts")
+          app = Path("android/app/build.gradle.kts")
+          if not settings.exists() or not app.exists():
+              raise SystemExit("Expected Flutter Kotlin Gradle files were not generated")
+          s = settings.read_text()
+          marker = 'id("org.jetbrains.kotlin.android")'
+          if marker not in s:
+              raise SystemExit("Kotlin Android plugin declaration not found in settings.gradle.kts")
+          if 'id("com.google.gms.google-services")' not in s:
+              s = s.replace(marker, 'id("com.google.gms.google-services") version "4.4.2" apply false\\n    ' + marker, 1)
+          settings.write_text(s)
+          a = app.read_text()
+          marker = 'id("dev.flutter.flutter-gradle-plugin")'
+          if marker not in a:
+              raise SystemExit("Flutter Gradle plugin declaration not found in app/build.gradle.kts")
+          if 'id("com.google.gms.google-services")' not in a:
+              a = a.replace(marker, marker + '\\n    id("com.google.gms.google-services")', 1)
+          app.write_text(a)
+          PY
       - run: flutter pub get
       - run: flutter build apk --release
       - uses: actions/upload-artifact@v4
