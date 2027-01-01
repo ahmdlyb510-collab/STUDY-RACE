@@ -93,6 +93,7 @@ jobs:
                   }
               }''', 1)
           s = s.replace('signingConfig = signingConfigs.debug', 'signingConfig = signingConfigs.getByName("release")')
+          s = s.replace('signingConfig = signingConfigs.getByName("debug")', 'signingConfig = signingConfigs.getByName("release")')
           if 'signingConfig = signingConfigs.getByName("release")' not in s:
               raise SystemExit("Could not attach the release signing configuration")
           p.write_text(s)
