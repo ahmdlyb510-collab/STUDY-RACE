@@ -37,8 +37,8 @@ class StudyRaceApp extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
     debugShowCheckedModeBanner: false, title: 'STUDY RACE',
     theme: ThemeData(useMaterial3: true, scaffoldBackgroundColor: const Color(0xFFF5F6FC),
-      colorScheme: ColorScheme.fromSeed(seedColor: violet),
-      appBarTheme: const AppBarTheme(backgroundColor: Color(0xFFF5F6FC), foregroundColor: ink),
+      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF6750D8), brightness: Brightness.light),
+      appBarTheme: const AppBarTheme(backgroundColor: Color(0xFFF5F6FC), foregroundColor: ink, elevation: 0, centerTitle: true),
       cardTheme: CardThemeData(color: Colors.white, elevation: 0, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)))),
     home: const Directionality(textDirection: TextDirection.rtl, child: LaunchScreen()));
 }
@@ -1089,7 +1089,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           IconButton.filledTonal(style: IconButton.styleFrom(backgroundColor: Colors.white24, foregroundColor: Colors.white, padding: const EdgeInsets.all(14)), onPressed: reset, icon: const Icon(Icons.refresh_rounded)),
         ]),
       ])),
-    const SizedBox(height: 16),
+    const SizedBox(height: 12),
+    SizedBox(width: double.infinity, child: FilledButton.icon(
+      onPressed: openChallengeDialog,
+      style: FilledButton.styleFrom(backgroundColor: const Color(0xFFFFC83D), foregroundColor: ink, padding: const EdgeInsets.symmetric(vertical: 15), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18))),
+      icon: const Icon(Icons.sports_kabaddi_rounded),
+      label: const Text('تحدَّ لاعبًا الآن', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
+    )),
+    const SizedBox(height: 14),
     Row(children: [
       Expanded(child: panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const Icon(Icons.auto_awesome, color: violet), const SizedBox(height: 8),
@@ -1239,10 +1246,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       onTap: () async { beep(); if (m == 'مخصص') { await chooseCustomDuration(); setState(() => tab = 0); return; } setState(() { mode = m; final p = m.split(' + '); target = p.length == 2 ? int.parse(p[0]) * 60 : null; tab = 0; }); await persist(); },
     ))),
     const SizedBox(height: 18),
-    Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-      const Text('تحديات اللاعبين', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-      FilledButton.icon(onPressed: openChallengeDialog, icon: const Icon(Icons.flag), label: const Text('تحدٍ جديد')),
-    ]),
+    const SizedBox(height: 8),
+    const Text('تحديات اللاعبين', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+    const SizedBox(height: 8),
+    SizedBox(width: double.infinity, child: FilledButton.icon(
+      onPressed: openChallengeDialog,
+      style: FilledButton.styleFrom(backgroundColor: const Color(0xFFFFC83D), foregroundColor: ink, padding: const EdgeInsets.symmetric(vertical: 15)),
+      icon: const Icon(Icons.sports_kabaddi_rounded),
+      label: const Text('ابدأ تحديًا جديدًا', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+    )),
     const SizedBox(height: 8),
     if (FirebaseAuth.instance.currentUser == null)
       panel(child: const Text('سجّل الدخول لإرسال واستقبال التحديات.'))
@@ -1428,9 +1440,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   void dispose() { profileSyncSubscription?.cancel(); ticker?.cancel(); WidgetsBinding.instance.removeObserver(this); audioPlayer.dispose(); super.dispose(); }
   @override
   Widget build(BuildContext context) {
-    final pages = [timerPage(), leaderboard(), systems(), shop(), profile(), const ChatHomePage()];
+    final pages = [timerPage(), leaderboard(), systems(), shop(), profile()];
     return Scaffold(
-      appBar: AppBar(title: const Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.bolt_rounded, color: violet), SizedBox(width: 6), Text('STUDY RACE', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: .5))]), centerTitle: true),
+      appBar: AppBar(
+        title: const Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.bolt_rounded, color: violet), SizedBox(width: 6), Text('STUDY RACE', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: .5))]),
+        centerTitle: true,
+        actions: [IconButton(tooltip: 'الشات والأعضاء', onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ChatHomePage())), icon: const Icon(Icons.chat_bubble_rounded, color: violet, size: 25))],
+      ),
       body: AnimatedSwitcher(
         duration: const Duration(milliseconds: 320),
         switchInCurve: Curves.easeOutCubic,
@@ -1444,64 +1460,142 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         ),
         child: KeyedSubtree(key: ValueKey(tab), child: pages[tab]),
       ),
-      bottomNavigationBar: NavigationBar(selectedIndex: tab, onDestinationSelected: (v) { beep(); setState(() => tab = v); }, destinations: const [
+      bottomNavigationBar: NavigationBar(height: 72, backgroundColor: Colors.white, indicatorColor: const Color(0xFFEDE9FF), selectedIndex: tab, onDestinationSelected: (v) { beep(); setState(() => tab = v); }, destinations: const [
         NavigationDestination(icon: Icon(Icons.timer_outlined), selectedIcon: Icon(Icons.timer), label: 'الرئيسية'),
         NavigationDestination(icon: Icon(Icons.emoji_events_outlined), selectedIcon: Icon(Icons.emoji_events), label: 'المتصدرون'),
         NavigationDestination(icon: Icon(Icons.school_outlined), selectedIcon: Icon(Icons.school), label: 'الأنظمة'),
         NavigationDestination(icon: Icon(Icons.workspace_premium_outlined), selectedIcon: Icon(Icons.workspace_premium), label: 'الألقاب'),
         NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'حسابي'),
-        NavigationDestination(icon: Icon(Icons.chat_bubble_outline), selectedIcon: Icon(Icons.chat), label: 'الشات'),
       ]),
     );
   }
 }
 
 class ChatHomePage extends StatefulWidget {
- const ChatHomePage({super.key});
- @override State<ChatHomePage> createState()=>_ChatHomePageState();
+  const ChatHomePage({super.key});
+  @override State<ChatHomePage> createState() => _ChatHomePageState();
 }
-class _ChatHomePageState extends State<ChatHomePage>{
- final search=TextEditingController(); bool busy=false; String? error;
- User get me=>FirebaseAuth.instance.currentUser!;
- Future<void> findUser() async {
-  final handle=search.text.trim().toLowerCase().replaceFirst('@','');
-  if(!RegExp(r'^[a-z0-9_]{3,18}$').hasMatch(handle)){setState(()=>error='اكتب اسم مستخدم صحيحًا');return;}
-  setState(()=>{busy=true,error=null});
-  try{
-   final db=FirebaseFirestore.instance; final n=await db.collection('usernames').doc(handle).get();
-   final uid=n.data()?['uid'] as String?;
-   if(uid==null||uid==me.uid)throw StateError('not found');
-   final p=await db.collection('profiles').doc(uid).get(); if(!p.exists)throw StateError('not found');
-   final d=p.data()!; if(!mounted)return;
-   final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(
-    title:Text((d['displayName'] as String?)?.isNotEmpty==true?d['displayName']:handle),
-    content:Text('@'+handle+'\nإرسال طلب مراسلة؟'),
-    actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('إرسال الطلب'))]));
-   if(ok==true){
-    final ids=[me.uid,uid]..sort(); final ref=db.collection('conversations').doc(ids.join('_'));
-    final snap=await ref.get();
-    if(!snap.exists)await ref.set({'members':ids,'status':'pending','fromUid':me.uid,'toUid':uid,'fromName':me.displayName??'مستخدم','toName':(d['displayName'] as String?)??handle,'createdAt':FieldValue.serverTimestamp(),'lastMessage':'طلب مراسلة','lastAt':FieldValue.serverTimestamp()});
-    if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تم إرسال الطلب. انتظر موافقة الطرف الآخر.')));
-   }
-  }catch(_){if(mounted)setState(()=>error='لم نجد المستخدم أو تعذر إرسال الطلب.');}
-  finally{if(mounted)setState(()=>busy=false);}
- }
- @override void dispose(){search.dispose();super.dispose();}
- @override Widget build(BuildContext context)=>ListView(padding:const EdgeInsets.all(16),children:[
-  const Text('الشات',style:TextStyle(fontSize:24,fontWeight:FontWeight.bold,color:ink)),const SizedBox(height:12),
-  Row(children:[Expanded(child:TextField(controller:search,textDirection:TextDirection.ltr,decoration:const InputDecoration(prefixIcon:Icon(Icons.search),hintText:'ابحث باسم المستخدم',border:OutlineInputBorder()))),const SizedBox(width:8),FilledButton(onPressed:busy?null:findUser,child:busy?const SizedBox(width:18,height:18,child:CircularProgressIndicator()):const Text('بحث'))]),
-  if(error!=null)Text(error!,style:const TextStyle(color:Colors.red)),const SizedBox(height:16),
-  const Text('المحادثات وطلبات المراسلة',style:TextStyle(fontWeight:FontWeight.bold)),
-  StreamBuilder<QuerySnapshot<Map<String,dynamic>>>(stream:FirebaseFirestore.instance.collection('conversations').where('members',arrayContains:me.uid).snapshots(),builder:(context,s){
-   if(s.hasError)return Text('خطأ تحميل الشات: ${(s.error as FirebaseException?)?.code ?? s.error}. راجع نشر قواعد Firestore.',style:const TextStyle(color:Colors.red));
-   if(!s.hasData)return const Center(child:CircularProgressIndicator());
-   final docs=s.data!.docs;
-   if(docs.isEmpty)return const Padding(padding:EdgeInsets.all(20),child:Text('لا توجد محادثات بعد.'));
-   return Column(children:docs.map((doc){final d=doc.data();final incoming=d['toUid']==me.uid;final status=d['status']??'pending';final title=(incoming?d['fromName']:d['toName'])??'مستخدم';
-    return Card(child:ListTile(leading:const CircleAvatar(child:Icon(Icons.person)),title:Text(title.toString()),subtitle:Text(status=='pending'?(incoming?'طلب مراسلة جديد':'بانتظار القبول'):(d['lastMessage']??'')),trailing:status=='pending'&&incoming?Wrap(children:[TextButton(onPressed:()=>doc.reference.update({'status':'rejected'}),child:const Text('رفض')),TextButton(onPressed:()=>doc.reference.update({'status':'accepted','acceptedAt':FieldValue.serverTimestamp()}),child:const Text('قبول'))]):const Icon(Icons.chevron_left),onTap:status=='accepted'?()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>ChatThreadPage(id:doc.id,title:title.toString()))):null));
-   }).toList());
-  }),
- ]);
+class _ChatHomePageState extends State<ChatHomePage> {
+  final search = TextEditingController();
+  User get me => FirebaseAuth.instance.currentUser!;
+  String get query => search.text.trim().toLowerCase();
+
+  Future<void> startConversation(Map<String, dynamic> p) async {
+    final uid = p['uid'] as String? ?? '';
+    if (uid.isEmpty || uid == me.uid) return;
+    final handle = (p['username'] as String? ?? 'user').toLowerCase();
+    final name = (p['displayName'] as String?)?.trim().isNotEmpty == true ? (p['displayName'] as String).trim() : handle;
+    final ids = [me.uid, uid]..sort();
+    final ref = FirebaseFirestore.instance.collection('conversations').doc(ids.join('_'));
+    try {
+      final old = await ref.get();
+      if (old.exists) {
+        final status = old.data()?['status'] ?? 'pending';
+        if (!mounted) return;
+        if (status == 'accepted') {
+          Navigator.push(context, MaterialPageRoute(builder: (_) => ChatThreadPage(id: ref.id, title: name)));
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(status == 'rejected' ? 'طلب المراسلة السابق مرفوض.' : 'طلب المراسلة موجود بالفعل.')));
+        }
+        return;
+      }
+      await ref.set({
+        'members': ids, 'status': 'pending', 'fromUid': me.uid, 'toUid': uid,
+        'fromName': me.displayName ?? 'مستخدم', 'toName': name,
+        'createdAt': FieldValue.serverTimestamp(), 'lastMessage': 'طلب مراسلة',
+        'lastAt': FieldValue.serverTimestamp(),
+      });
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تم إرسال طلب مراسلة إلى $name.')));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذر إرسال الطلب: $e')));
+    }
+  }
+
+  @override void dispose() { search.dispose(); super.dispose(); }
+
+  @override Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('الشات والأعضاء')),
+    body: Column(children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+        child: TextField(
+          controller: search, onChanged: (_) => setState(() {}),
+          decoration: InputDecoration(
+            hintText: 'ابحث بالاسم أو اسم المستخدم',
+            prefixIcon: const Icon(Icons.search, color: violet),
+            suffixIcon: query.isEmpty ? null : IconButton(icon: const Icon(Icons.close), onPressed: () { search.clear(); setState(() {}); }),
+            filled: true, fillColor: Colors.white,
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide.none),
+          ),
+        ),
+      ),
+      const Padding(
+        padding: EdgeInsets.symmetric(horizontal: 18, vertical: 5),
+        child: Row(children: [Icon(Icons.groups_rounded, color: violet), SizedBox(width: 8), Text('كل أعضاء STUDY RACE', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17))]),
+      ),
+      Expanded(child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: FirebaseFirestore.instance.collection('profiles').snapshots(),
+        builder: (context, snapshot) {
+          if (snapshot.hasError) return const Center(child: Padding(padding: EdgeInsets.all(20), child: Text('تعذر تحميل الأعضاء. تحقق من صلاحيات قراءة profiles في Firestore.', textAlign: TextAlign.center)));
+          if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+          final profiles = snapshot.data!.docs.map((d) => d.data())
+            .where((p) => (p['uid'] as String? ?? '').isNotEmpty && p['uid'] != me.uid)
+            .where((p) {
+              if (query.isEmpty) return true;
+              final n = (p['displayName'] as String? ?? '').toLowerCase();
+              final h = (p['username'] as String? ?? '').toLowerCase();
+              return n.startsWith(query) || h.startsWith(query);
+            }).toList()
+            ..sort((x,y) => ((x['displayName'] as String? ?? x['username'] as String? ?? '').toLowerCase()).compareTo((y['displayName'] as String? ?? y['username'] as String? ?? '').toLowerCase()));
+          if (profiles.isEmpty) return Center(child: Text(query.isEmpty ? 'لا يوجد أعضاء آخرون حتى الآن.' : 'لا توجد أسماء تبدأ بـ "$query".'));
+          return ListView.separated(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 18), itemCount: profiles.length,
+            separatorBuilder: (_, __) => const SizedBox(height: 5),
+            itemBuilder: (context, i) {
+              final p = profiles[i];
+              final h = p['username'] as String? ?? 'user';
+              final n = (p['displayName'] as String?)?.trim().isNotEmpty == true ? (p['displayName'] as String).trim() : h;
+              final photo = p['photoUrl'] as String?;
+              return Card(child: ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+                leading: CircleAvatar(radius: 25, backgroundColor: const Color(0xFFEDE9FF), backgroundImage: profileImageProvider(photo), child: photo == null || photo.isEmpty ? const Icon(Icons.person, color: violet) : null),
+                title: Text(n, style: const TextStyle(fontWeight: FontWeight.bold)),
+                subtitle: Text('@$h'), trailing: const Icon(Icons.chat_rounded, color: violet),
+                onTap: () => startConversation(p),
+              ));
+            },
+          );
+        },
+      )),
+      StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: FirebaseFirestore.instance.collection('conversations').where('members', arrayContains: me.uid).snapshots(),
+        builder: (context, snapshot) {
+          if (!snapshot.hasData || snapshot.data!.docs.isEmpty) return const SizedBox.shrink();
+          return Container(
+            width: double.infinity, padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+            decoration: const BoxDecoration(color: Colors.white, border: Border(top: BorderSide(color: Color(0xFFE8E8F0)))),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('المحادثات والطلبات', style: TextStyle(fontWeight: FontWeight.bold)),
+              ...snapshot.data!.docs.map((doc) {
+                final d = doc.data(); final incoming = d['toUid'] == me.uid;
+                final status = d['status'] ?? 'pending';
+                final title = (incoming ? d['fromName'] : d['toName'])?.toString() ?? 'مستخدم';
+                return ListTile(
+                  dense: true, contentPadding: EdgeInsets.zero, title: Text(title),
+                  subtitle: Text(status == 'pending' ? (incoming ? 'طلب مراسلة — قبول أو رفض' : 'بانتظار القبول') : status == 'accepted' ? (d['lastMessage'] ?? 'محادثة مفتوحة').toString() : 'تم رفض الطلب'),
+                  trailing: status == 'pending' && incoming ? Wrap(mainAxisSize: MainAxisSize.min, children: [
+                    TextButton(onPressed: () => doc.reference.update({'status': 'rejected'}), child: const Text('رفض')),
+                    TextButton(onPressed: () => doc.reference.update({'status': 'accepted', 'acceptedAt': FieldValue.serverTimestamp()}), child: const Text('قبول')),
+                  ]) : const Icon(Icons.chevron_left),
+                  onTap: status == 'accepted' ? () => Navigator.push(context, MaterialPageRoute(builder: (_) => ChatThreadPage(id: doc.id, title: title))) : null,
+                );
+              }),
+            ]),
+          );
+        },
+      ),
+    ]),
+  );
 }
 class ChatThreadPage extends StatefulWidget{
  final String id,title; const ChatThreadPage({super.key,required this.id,required this.title});
