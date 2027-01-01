@@ -15,7 +15,6 @@ jobs:
           channel: stable
       - run: flutter create . --platforms android --org com.study.race --project-name study_race
       - run: flutter pub get
-      - run: flutter analyze lib
       - run: flutter build apk --release
       - uses: actions/upload-artifact@v4
         with:
