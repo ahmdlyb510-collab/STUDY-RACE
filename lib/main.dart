@@ -241,7 +241,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     return level;
   }
   int get currentLevel => levelForPoints(points);
-  String get titleForLevel(int level) => rankTitles[(level - 1).clamp(0, 99).toInt()];
+  String titleForLevel(int level) => rankTitles[(level - 1).clamp(0, 99).toInt()];
   String get currentTitle => titleForLevel(currentLevel);
   int longestStudyStreak(List<String> dayKeys) {
     final days = dayKeys.toSet().map((key) => DateTime.tryParse(key)).whereType<DateTime>().toList()..sort();
@@ -354,7 +354,35 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     nameController.dispose();
     if (result == null) return;
     final normalized = (result['username'] as String).toLowerCase();
-    if (!RegExp(r'^[a-z0-9_]{3,18}
+    if (!RegExp(r'^[a-z0-9_]{3,18}$').hasMatch(normalized)) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('اسم المستخدم غير صحيح.')));
+      return;
+    }
+    try {
+      final db = FirebaseFirestore.instance;
+      final targetName = await db.collection('usernames').doc(normalized).get();
+      final targetUid = targetName.data()?['uid'] as String?;
+      if (!targetName.exists || targetUid == null || targetUid == user.uid) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('لم يتم العثور على لاعب بهذا الاسم.')));
+        return;
+      }
+      await db.collection('challenges').add({
+        'fromUid': user.uid,
+        'toUid': targetUid,
+        'fromUsername': username,
+        'toUsername': result['username'],
+        'members': [user.uid, targetUid],
+        'status': 'pending',
+        'durationHours': result['hours'],
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم إرسال التحدي.')));
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذر إرسال التحدي: $error')));
+    }
+  }
+
+  final List<Map<String, dynamic>> products = [
     {'id': 'violet', 'title': 'الثيم البنفسجي', 'price': 0, 'color': 0xFF7257F5, 'icon': Icons.auto_awesome},
     {'id': 'ocean', 'title': 'الثيم البحري', 'price': 15, 'color': 0xFF168AAD, 'icon': Icons.water},
     {'id': 'forest', 'title': 'الثيم الأخضر', 'price': 20, 'color': 0xFF299D70, 'icon': Icons.eco},
@@ -1192,8 +1220,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       const Text('🥇 أول فوز • 🏆 5 انتصارات • 👑 10 انتصارات', style: TextStyle(color: Colors.black54, fontSize: 12)),
       const Text('إنجازات سرية تُفتح عند تحقيق شروط خاصة:', style: TextStyle(fontWeight: FontWeight.bold)),
       ...[
-        if (history.any((e) { final d = DateTime.tryParse(e['date'] as String? ?? ''); return d != null && d.hour >= 5 && d.hour < 7; }) '🌅 مستيقظ الفجر',
-        if (history.any((e) { final d = DateTime.tryParse(e['date'] as String? ?? ''); return d != null && d.hour >= 22; }) '🌙 حارس الليل',
+        if (history.any((e) { final d = DateTime.tryParse(e['date'] as String? ?? ''); return d != null && d.hour >= 5 && d.hour < 7; })) '🌅 مستيقظ الفجر',
+        if (history.any((e) { final d = DateTime.tryParse(e['date'] as String? ?? ''); return d != null && d.hour >= 22; })) '🌙 حارس الليل',
         if (history.any((e) => ((e['seconds'] as num?)?.toInt() ?? 0) >= 10800)) '🧠 جلسة الماراثون',
         if (todaySessions >= 5) '🔥 يوم لا يُنسى',
       ].map((badge) => Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: Text(badge))),
