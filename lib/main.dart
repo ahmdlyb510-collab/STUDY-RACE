@@ -707,6 +707,44 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     panel(child: const Row(children: [Icon(Icons.save_outlined, color: violet), SizedBox(width: 10), Expanded(child: Text('يُحفظ وقتك على هذا الجهاز تلقائيًا، حتى بعد إغلاق التطبيق.'))])),
   ]);
 
+
+  Future<void> showPlayerProfile(String uid, String playerName) async {
+    try {
+      final snapshot = await FirebaseFirestore.instance.collection('profiles').doc(uid).get();
+      final data = snapshot.data() ?? <String, dynamic>{};
+      final seconds = (data['totalSeconds'] as num?)?.toInt() ?? 0;
+      final level = levelForPoints(seconds ~/ 600);
+      final badges = achievementBadges(data);
+      if (!mounted) return;
+      await showModalBottomSheet<void>(
+        context: context, isScrollControlled: true,
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
+        builder: (ctx) => Directionality(textDirection: TextDirection.rtl, child: Padding(
+          padding: const EdgeInsets.fromLTRB(22, 22, 22, 30),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Center(child: CircleAvatar(radius: 34, backgroundColor: accent.withOpacity(.13), child: Icon(Icons.person, size: 36, color: accent))),
+            const SizedBox(height: 10),
+            Center(child: Text(playerName, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold))),
+            Center(child: Text('المستوى $level • ${titleForLevel(level)}', style: TextStyle(color: accent, fontWeight: FontWeight.bold))),
+            const SizedBox(height: 18),
+            Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
+              Column(children: [Text(fmt(seconds), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18)), const Text('إجمالي المذاكرة')]),
+              Column(children: [Text('${data['sessionCount'] ?? 0}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18)), const Text('جلسة')]),
+              Column(children: [Text('${data['challengeWins'] ?? 0}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18)), const Text('فوز')]),
+            ]),
+            const SizedBox(height: 16),
+            const Text('الإنجازات', style: TextStyle(fontWeight: FontWeight.bold)),
+            const SizedBox(height: 6),
+            if (badges.isEmpty) const Text('لم يفتح إنجازات بعد.', style: TextStyle(color: Colors.black54)),
+            Wrap(spacing: 8, runSpacing: 8, children: badges.map((badge) => Chip(label: Text(badge))).toList()),
+          ]),
+        )),
+      );
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذر فتح ملف اللاعب.')));
+    }
+  }
+
   Widget leaderboard() {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) {
@@ -733,6 +771,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         ButtonSegment(value: 'اليوم', label: Text('اليوم')),
         ButtonSegment(value: 'الأسبوع', label: Text('الأسبوع')),
         ButtonSegment(value: 'الشهر', label: Text('الشهر')),
+        ButtonSegment(value: 'الموسم', label: Text('الموسم')),
       ], selected: {period}, onSelectionChanged: (v) { beep(); setState(() { period = v.first; previousRank = null; }); }),
       const SizedBox(height: 12),
       StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
@@ -751,6 +790,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               ? date.year == now.year && date.month == now.month && date.day == now.day
               : period == 'الأسبوع'
                 ? !date.isAfter(now) && now.difference(date).inDays < 7
+                 : period == 'الموسم'
+                ? !date.isAfter(now) && now.difference(date).inDays < 30
                 : date.year == now.year && date.month == now.month;
             if (!include) continue;
             final uid = data['uid'] as String? ?? '';
@@ -795,15 +836,19 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     }
                   }
                   final badges = achievementBadges(profileData).take(3).toList();
-                  return panel(child: Row(children: [
-                    SizedBox(width: 42, child: Text(medal, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold))),
-                    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('${row['username']}${mine ? ' 🔨' : ''}', style: TextStyle(fontWeight: FontWeight.bold, color: mine ? violet : ink)),
-                      Text('المستوى $playerLevel • ${titleForLevel(playerLevel)}', style: TextStyle(fontSize: 11, color: mine ? violet : Colors.black54)),
-                      if (badges.isNotEmpty) Wrap(spacing: 4, runSpacing: 2, children: badges.map((badge) => Text(badge, style: const TextStyle(fontSize: 10, color: Colors.black54))).toList()),
-                    ])),
-                    Text(fmt(row['seconds'] as int), style: const TextStyle(fontWeight: FontWeight.bold)),
-                  ]));
+                  return panel(child: InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: () => showPlayerProfile(uid, row['username'] as String? ?? 'لاعب'),
+                    child: Row(children: [
+                      SizedBox(width: 42, child: Text(medal, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold))),
+                      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text('${row['username']}${mine ? ' 🔨' : ''}', style: TextStyle(fontWeight: FontWeight.bold, color: mine ? violet : ink)),
+                        Text('المستوى $playerLevel • ${titleForLevel(playerLevel)}', style: TextStyle(fontSize: 11, color: mine ? violet : Colors.black54)),
+                        if (badges.isNotEmpty) Wrap(spacing: 4, runSpacing: 2, children: badges.map((badge) => Text(badge, style: const TextStyle(fontSize: 10, color: Colors.black54))).toList()),
+                      ])),
+                      Text(fmt(row['seconds'] as int), style: const TextStyle(fontWeight: FontWeight.bold)),
+                    ]),
+                  ));
                 }),
               ]);
             },
@@ -952,12 +997,44 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           if (snapshot.data!.docs.isEmpty) return panel(child: const Text('لم تنضم إلى فريق بعد. أنشئ فريقًا أو استخدم رمز دعوة.'));
           return Column(children: snapshot.data!.docs.map((doc) {
             final data = doc.data();
-            return panel(child: ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const CircleAvatar(child: Icon(Icons.groups)),
-              title: Text(data['name'] as String? ?? 'فريق'),
-              subtitle: Text('الأعضاء: ${(data['members'] as List? ?? []).length} • الرمز: ${data['inviteCode'] ?? '------'}'),
-            ));
+            final memberIds = (data['members'] as List? ?? []).whereType<String>().toSet();
+            return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+              stream: FirebaseFirestore.instance.collection('study_sessions').orderBy('createdAt', descending: true).limit(500).snapshots(),
+              builder: (context, sessionSnapshot) {
+                final scores = <String, int>{};
+                final now = DateTime.now();
+                for (final session in sessionSnapshot.data?.docs ?? <QueryDocumentSnapshot<Map<String, dynamic>>>[]) {
+                  final entry = session.data();
+                  final stamp = entry['createdAt'];
+                  final uid = entry['uid'] as String? ?? '';
+                  if (stamp is Timestamp && memberIds.contains(uid) && !stamp.toDate().isAfter(now) && now.difference(stamp.toDate()).inDays < 30) {
+                    scores[uid] = (scores[uid] ?? 0) + ((entry['seconds'] as num?)?.toInt() ?? 0);
+                  }
+                }
+                final sorted = scores.entries.toList()..sort((a,b) => b.value.compareTo(a.value));
+                return panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    const CircleAvatar(child: Icon(Icons.groups)),
+                    const SizedBox(width: 10),
+                    Expanded(child: Text(data['name'] as String? ?? 'فريق', style: const TextStyle(fontWeight: FontWeight.bold))),
+                    Text('${memberIds.length} أعضاء', style: const TextStyle(color: Colors.black54, fontSize: 12)),
+                  ]),
+                  const SizedBox(height: 6),
+                  Text('رمز الانضمام: ${data['inviteCode'] ?? '------'}', style: TextStyle(color: accent, fontWeight: FontWeight.bold)),
+                  const Divider(),
+                  const Text('ترتيب أعضاء الفريق • آخر 30 يومًا', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                  if (sorted.isEmpty) const Text('ابدأوا المذاكرة لتظهر النتائج.'),
+                  ...sorted.take(5).toList().asMap().entries.map((entry) => Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 3),
+                    child: Row(children: [
+                      Text('${entry.key + 1}. '),
+                      Expanded(child: Text(entry.value.key == user.uid ? '${username} 🔨' : entry.value.key)),
+                      Text(fmt(entry.value.value), style: const TextStyle(fontWeight: FontWeight.bold)),
+                    ]),
+                  )),
+                ]));
+              },
+            );
           }).toList());
         },
       ),
