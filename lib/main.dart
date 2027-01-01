@@ -55,13 +55,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     await p.setString('history', jsonEncode(history));
   }
   void beep() { if (soundOn) SystemSound.play(SystemSoundType.click); HapticFeedback.selectionClick(); }
+  void startFeedback() { if (soundOn) SystemSound.play(SystemSoundType.alert); HapticFeedback.mediumImpact(); }
+  void pauseFeedback() { if (soundOn) SystemSound.play(SystemSoundType.click); HapticFeedback.lightImpact(); }
+  void resetFeedback() { if (soundOn) SystemSound.play(SystemSoundType.alert); HapticFeedback.heavyImpact(); }
   String fmt(int v) {
     final h = v ~/ 3600, m = (v % 3600) ~/ 60, s = v % 60;
     return '${h.toString().padLeft(2,'0')}:${m.toString().padLeft(2,'0')}:${s.toString().padLeft(2,'0')}';
   }
   void start() {
     if (running) return;
-    beep();
+    startFeedback();
     setState(() { running = true; startedAt = DateTime.now().millisecondsSinceEpoch; });
     ticker?.cancel();
     ticker = Timer.periodic(const Duration(seconds: 1), (_) {
@@ -73,7 +76,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
   Future<void> pause() async {
     if (!running) return;
-    beep();
+    pauseFeedback();
     final now = DateTime.now();
     final add = elapsed - baseSeconds;
     ticker?.cancel();
@@ -85,7 +88,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
   Future<void> reset() async {
     if (running) await pause();
-    beep();
+    resetFeedback();
     setState(() { baseSeconds = 0; target = null; });
     await persist();
   }
@@ -101,7 +104,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       return sum + (include ? (item['seconds'] as num).toInt() : 0);
     }) + (running ? elapsed - baseSeconds : 0);
   }
-  Widget panel({required Widget child, EdgeInsets padding = const EdgeInsets.all(18)}) => Card(child: Padding(padding: padding, child: child));
+  Widget panel({required Widget child, EdgeInsets padding = const EdgeInsets.all(18)}) => AnimatedContainer(
+    duration: const Duration(milliseconds: 260),
+    curve: Curves.easeOutCubic,
+    child: Card(child: Padding(padding: padding, child: child)),
+  );
   Widget timerPage() => ListView(padding: const EdgeInsets.fromLTRB(18, 12, 18, 22), children: [
     Container(padding: const EdgeInsets.all(22), decoration: BoxDecoration(borderRadius: BorderRadius.circular(28),
       gradient: const LinearGradient(begin: Alignment.topRight, end: Alignment.bottomLeft, colors: [Color(0xFF171F3B), Color(0xFF5742C8), Color(0xFF8068FF)])),
@@ -113,7 +120,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         const SizedBox(height: 16),
         const Text('وقت المذاكرة', style: TextStyle(color: Colors.white70)),
         const SizedBox(height: 8),
-        Text(fmt(elapsed), style: const TextStyle(color: Colors.white, fontSize: 42, fontWeight: FontWeight.w800, letterSpacing: 1)),
+        AnimatedSwitcher(
+          duration: const Duration(milliseconds: 220),
+          switchInCurve: Curves.easeOutBack,
+          transitionBuilder: (child, animation) => FadeTransition(
+            opacity: animation,
+            child: ScaleTransition(scale: Tween<double>(begin: .94, end: 1).animate(animation), child: child),
+          ),
+          child: Text(fmt(elapsed), key: ValueKey(fmt(elapsed)),
+            style: const TextStyle(color: Colors.white, fontSize: 42, fontWeight: FontWeight.w800, letterSpacing: 1)),
+        ),
         const SizedBox(height: 22),
         Row(children: [
           Expanded(child: FilledButton.icon(style: FilledButton.styleFrom(backgroundColor: mint, foregroundColor: ink, padding: const EdgeInsets.symmetric(vertical: 14)),
@@ -198,7 +214,19 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final pages = [timerPage(), leaderboard(), systems(), shop(), profile()];
     return Scaffold(
       appBar: AppBar(title: const Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.bolt_rounded, color: violet), SizedBox(width: 6), Text('STUDY RACE', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: .5))]), centerTitle: true),
-      body: pages[tab],
+      body: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 320),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
+        transitionBuilder: (child, animation) => FadeTransition(
+          opacity: animation,
+          child: SlideTransition(
+            position: Tween<Offset>(begin: const Offset(0, .025), end: Offset.zero).animate(animation),
+            child: child,
+          ),
+        ),
+        child: KeyedSubtree(key: ValueKey(tab), child: pages[tab]),
+      ),
       bottomNavigationBar: NavigationBar(selectedIndex: tab, onDestinationSelected: (v) { beep(); setState(() => tab = v); }, destinations: const [
         NavigationDestination(icon: Icon(Icons.timer_outlined), selectedIcon: Icon(Icons.timer), label: 'الرئيسية'),
         NavigationDestination(icon: Icon(Icons.emoji_events_outlined), selectedIcon: Icon(Icons.emoji_events), label: 'المتصدرون'),
