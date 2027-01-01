@@ -1200,7 +1200,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   void dispose() { ticker?.cancel(); WidgetsBinding.instance.removeObserver(this); audioPlayer.dispose(); super.dispose(); }
   @override
   Widget build(BuildContext context) {
-    final pages = [timerPage(), leaderboard(), systems(), shop(), profile()];
+    final pages = [timerPage(), leaderboard(), systems(), shop(), profile(), const ChatHomePage()];
     return Scaffold(
       appBar: AppBar(title: const Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.bolt_rounded, color: violet), SizedBox(width: 6), Text('STUDY RACE', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: .5))]), centerTitle: true),
       body: AnimatedSwitcher(
@@ -1222,7 +1222,70 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         NavigationDestination(icon: Icon(Icons.school_outlined), selectedIcon: Icon(Icons.school), label: 'الأنظمة'),
         NavigationDestination(icon: Icon(Icons.workspace_premium_outlined), selectedIcon: Icon(Icons.workspace_premium), label: 'الألقاب'),
         NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'حسابي'),
+        NavigationDestination(icon: Icon(Icons.chat_bubble_outline), selectedIcon: Icon(Icons.chat), label: 'الشات'),
       ]),
     );
   }
+}
+
+class ChatHomePage extends StatefulWidget {
+ const ChatHomePage({super.key});
+ @override State<ChatHomePage> createState()=>_ChatHomePageState();
+}
+class _ChatHomePageState extends State<ChatHomePage>{
+ final search=TextEditingController(); bool busy=false; String? error;
+ User get me=>FirebaseAuth.instance.currentUser!;
+ Future<void> findUser() async {
+  final handle=search.text.trim().toLowerCase().replaceFirst('@','');
+  if(!RegExp(r'^[a-z0-9_]{3,18}$').hasMatch(handle)){setState(()=>error='اكتب اسم مستخدم صحيحًا');return;}
+  setState(()=>{busy=true,error=null});
+  try{
+   final db=FirebaseFirestore.instance; final n=await db.collection('usernames').doc(handle).get();
+   final uid=n.data()?['uid'] as String?;
+   if(uid==null||uid==me.uid)throw StateError('not found');
+   final p=await db.collection('profiles').doc(uid).get(); if(!p.exists)throw StateError('not found');
+   final d=p.data()!; if(!mounted)return;
+   final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(
+    title:Text((d['displayName'] as String?)?.isNotEmpty==true?d['displayName']:handle),
+    content:Text('@'+handle+'\nإرسال طلب مراسلة؟'),
+    actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('إرسال الطلب'))]));
+   if(ok==true){
+    final ids=[me.uid,uid]..sort(); final ref=db.collection('conversations').doc(ids.join('_'));
+    final snap=await ref.get();
+    if(!snap.exists)await ref.set({'members':ids,'status':'pending','fromUid':me.uid,'toUid':uid,'fromName':me.displayName??'مستخدم','toName':(d['displayName'] as String?)??handle,'createdAt':FieldValue.serverTimestamp(),'lastMessage':'طلب مراسلة','lastAt':FieldValue.serverTimestamp()});
+    if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تم إرسال الطلب. انتظر موافقة الطرف الآخر.')));
+   }
+  }catch(_){if(mounted)setState(()=>error='لم نجد المستخدم أو تعذر إرسال الطلب.');}
+  finally{if(mounted)setState(()=>busy=false);}
+ }
+ @override void dispose(){search.dispose();super.dispose();}
+ @override Widget build(BuildContext context)=>ListView(padding:const EdgeInsets.all(16),children:[
+  const Text('الشات',style:TextStyle(fontSize:24,fontWeight:FontWeight.bold,color:ink)),const SizedBox(height:12),
+  Row(children:[Expanded(child:TextField(controller:search,textDirection:TextDirection.ltr,decoration:const InputDecoration(prefixIcon:Icon(Icons.search),hintText:'ابحث باسم المستخدم',border:OutlineInputBorder()))),const SizedBox(width:8),FilledButton(onPressed:busy?null:findUser,child:busy?const SizedBox(width:18,height:18,child:CircularProgressIndicator()):const Text('بحث'))]),
+  if(error!=null)Text(error!,style:const TextStyle(color:Colors.red)),const SizedBox(height:16),
+  const Text('المحادثات وطلبات المراسلة',style:TextStyle(fontWeight:FontWeight.bold)),
+  StreamBuilder<QuerySnapshot<Map<String,dynamic>>>(stream:FirebaseFirestore.instance.collection('conversations').where('members',arrayContains:me.uid).snapshots(),builder:(context,s){
+   if(s.hasError)return const Text('تعذر التحميل. راجع قواعد Firestore.');
+   if(!s.hasData)return const Center(child:CircularProgressIndicator());
+   final docs=s.data!.docs;
+   if(docs.isEmpty)return const Padding(padding:EdgeInsets.all(20),child:Text('لا توجد محادثات بعد.'));
+   return Column(children:docs.map((doc){final d=doc.data();final incoming=d['toUid']==me.uid;final status=d['status']??'pending';final title=(incoming?d['fromName']:d['toName'])??'مستخدم';
+    return Card(child:ListTile(leading:const CircleAvatar(child:Icon(Icons.person)),title:Text(title.toString()),subtitle:Text(status=='pending'?(incoming?'طلب مراسلة جديد':'بانتظار القبول'):(d['lastMessage']??'')),trailing:status=='pending'&&incoming?Wrap(children:[TextButton(onPressed:()=>doc.reference.update({'status':'rejected'}),child:const Text('رفض')),TextButton(onPressed:()=>doc.reference.update({'status':'accepted','acceptedAt':FieldValue.serverTimestamp()}),child:const Text('قبول'))]):const Icon(Icons.chevron_left),onTap:status=='accepted'?()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>ChatThreadPage(id:doc.id,title:title.toString()))):null));
+   }).toList());
+  }),
+ ]);
+}
+class ChatThreadPage extends StatefulWidget{
+ final String id,title; const ChatThreadPage({super.key,required this.id,required this.title});
+ @override State<ChatThreadPage> createState()=>_ChatThreadPageState();
+}
+class _ChatThreadPageState extends State<ChatThreadPage>{
+ final input=TextEditingController(); bool busy=false;
+ CollectionReference<Map<String,dynamic>> get msgs=>FirebaseFirestore.instance.collection('conversations').doc(widget.id).collection('messages');
+ Future<void> send()async{final t=input.text.trim();if(t.isEmpty||busy)return;input.clear();setState(()=>busy=true);try{await msgs.add({'senderUid':FirebaseAuth.instance.currentUser!.uid,'type':'text','text':t,'createdAt':FieldValue.serverTimestamp()});await FirebaseFirestore.instance.collection('conversations').doc(widget.id).update({'lastMessage':t,'lastAt':FieldValue.serverTimestamp()});}catch(_){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تعذر إرسال الرسالة.')));}finally{if(mounted)setState(()=>busy=false);}}
+ @override void dispose(){input.dispose();super.dispose();}
+ @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:Text(widget.title)),body:Column(children:[
+  Expanded(child:StreamBuilder<QuerySnapshot<Map<String,dynamic>>>(stream:msgs.orderBy('createdAt').snapshots(),builder:(context,s){if(!s.hasData)return const Center(child:CircularProgressIndicator());return ListView(padding:const EdgeInsets.all(12),children:s.data!.docs.map((m){final d=m.data();final mine=d['senderUid']==FirebaseAuth.instance.currentUser!.uid;return Align(alignment:mine?Alignment.centerLeft:Alignment.centerRight,child:Container(margin:const EdgeInsets.symmetric(vertical:4),padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:mine?const Color(0xFFEDE9FF):Colors.white,borderRadius:BorderRadius.circular(14)),child:Text(d['text']??'')));}).toList());})),
+  SafeArea(child:Padding(padding:const EdgeInsets.all(8),child:Row(children:[Expanded(child:TextField(controller:input,minLines:1,maxLines:4,decoration:const InputDecoration(hintText:'اكتب رسالة...',border:OutlineInputBorder()))),IconButton(onPressed:busy?null:send,icon:const Icon(Icons.send,color:violet))])))
+ ]));
 }
