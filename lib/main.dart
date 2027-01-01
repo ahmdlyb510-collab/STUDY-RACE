@@ -49,24 +49,24 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   int get elapsed => running && startedAt != null ? baseSeconds + (DateTime.now().millisecondsSinceEpoch - startedAt!) ~/ 1000 : baseSeconds;
   int get earnedPoints => (totalSeconds + (running ? elapsed - baseSeconds : 0)) ~/ 600;
   int get points => earnedPoints;
-  static const titleLevels = <Map<String, Object>>[
-    {'name': 'مبتدئ', 'points': 0, 'icon': Icons.flag_rounded},
-    {'name': 'طالب مجتهد', 'points': 10, 'icon': Icons.menu_book_rounded},
-    {'name': 'صائد الساعات', 'points': 30, 'icon': Icons.schedule_rounded},
-    {'name': 'فارس التركيز', 'points': 60, 'icon': Icons.bolt_rounded},
-    {'name': 'بطل الانضباط', 'points': 100, 'icon': Icons.military_tech_rounded},
-    {'name': 'أسطورة المذاكرة', 'points': 160, 'icon': Icons.workspace_premium_rounded},
-    {'name': 'قاهر التسويف', 'points': 250, 'icon': Icons.local_fire_department_rounded},
-    {'name': 'إمبراطور المعرفة', 'points': 400, 'icon': Icons.auto_awesome_rounded},
+  static const rankTitles = <String>[
+    'مبتدئ', 'طالب مجتهد', 'باحث نشيط', 'صائد الساعات', 'فارس التركيز',
+    'حارس الانضباط', 'بطل المذاكرة', 'قائد المعرفة', 'أسطورة التعلم', 'إمبراطور المعرفة',
   ];
-  int get currentTitleIndex {
-    var index = 0;
-    for (var i = 0; i < titleLevels.length; i++) {
-      if (points >= titleLevels[i]['points'] as int) index = i;
+  int pointsForLevel(int level) => (5 * (level - 1) * (level - 1) * (level - 1) ~/ 1 == 0)
+      ? 0
+      : (5 * (level - 1) * (level - 1) * (level - 1)).toDouble().sqrt().toInt();
+  int levelForPoints(int value) {
+    var level = 1;
+    for (var candidate = 2; candidate <= 100; candidate++) {
+      if (value < pointsForLevel(candidate)) break;
+      level = candidate;
     }
-    return index;
+    return level;
   }
-  String get currentTitle => titleLevels[currentTitleIndex]['name'] as String;
+  int get currentLevel => levelForPoints(points);
+  String get titleForLevel(int level) => rankTitles[((level - 1) ~/ 10).clamp(0, 9)];
+  String get currentTitle => titleForLevel(currentLevel);
   static const products = <Map<String, dynamic>>[
     {'id': 'violet', 'title': 'الثيم البنفسجي', 'price': 0, 'color': 0xFF7257F5, 'icon': Icons.auto_awesome},
     {'id': 'ocean', 'title': 'الثيم البحري', 'price': 15, 'color': 0xFF168AAD, 'icon': Icons.water},
@@ -455,20 +455,37 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           }
           if (rank != null) previousRank = rank;
           if (rows.isEmpty) return panel(child: const Text('لا توجد جلسات مسجلة في هذه الفترة بعد. ابدأ أول جلسة!', textAlign: TextAlign.center));
-          return Column(children: [
-            if (rank != null) panel(child: Text('ترتيبك الحالي: المركز $rank', textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17))),
-            ...List.generate(rows.length, (i) {
-              final row = rows[i];
-              final place = i + 1;
-              final medal = place == 1 ? '🥇' : place == 2 ? '🥈' : place == 3 ? '🥉' : '$place.';
-              final mine = row['uid'] == user.uid;
-              return panel(child: Row(children: [
-                SizedBox(width: 42, child: Text(medal, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold))),
-                Expanded(child: Text('${row['username']}${mine ? ' 🔨' : ''}', style: TextStyle(fontWeight: FontWeight.bold, color: mine ? violet : ink))),
-                Text(fmt(row['seconds'] as int), style: const TextStyle(fontWeight: FontWeight.bold)),
-              ]));
-            }),
-          ]);
+          return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+            stream: FirebaseFirestore.instance.collection('profiles').snapshots(),
+            builder: (context, profileSnapshot) {
+              final lifetimePoints = <String, int>{};
+              if (profileSnapshot.hasData) {
+                for (final profileDoc in profileSnapshot.data!.docs) {
+                  final lifetimeSeconds = (profileDoc.data()['totalSeconds'] as num?)?.toInt() ?? 0;
+                  lifetimePoints[profileDoc.id] = lifetimeSeconds ~/ 600;
+                }
+              }
+              return Column(children: [
+                if (rank != null) panel(child: Text('ترتيبك الحالي: المركز $rank', textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17))),
+                ...List.generate(rows.length, (i) {
+                  final row = rows[i];
+                  final place = i + 1;
+                  final medal = place == 1 ? '🥇' : place == 2 ? '🥈' : place == 3 ? '🥉' : '$place.';
+                  final mine = row['uid'] == user.uid;
+                  final uid = row['uid'] as String;
+                  final playerLevel = levelForPoints(lifetimePoints[uid] ?? ((row['seconds'] as int) ~/ 600));
+                  return panel(child: Row(children: [
+                    SizedBox(width: 42, child: Text(medal, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold))),
+                    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('${row['username']}${mine ? ' 🔨' : ''}', style: TextStyle(fontWeight: FontWeight.bold, color: mine ? violet : ink)),
+                      Text('المستوى $playerLevel • ${titleForLevel(playerLevel)}', style: TextStyle(fontSize: 11, color: mine ? violet : Colors.black54)),
+                    ])),
+                    Text(fmt(row['seconds'] as int), style: const TextStyle(fontWeight: FontWeight.bold)),
+                  ]));
+                }),
+              ]);
+            },
+          );
         },
       ),
     ]);
@@ -485,10 +502,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     ))),
   ]);
   Widget shop() {
-    final current = currentTitleIndex;
-    final nextIndex = current + 1;
-    final nextPoints = nextIndex < titleLevels.length ? titleLevels[nextIndex]['points'] as int : null;
-    final currentPoints = titleLevels[current]['points'] as int;
+    final current = currentLevel;
+    final nextPoints = current < 100 ? pointsForLevel(current + 1) : null;
+    final currentPoints = pointsForLevel(current);
     final progress = nextPoints == null ? 1.0 : ((points - currentPoints) / (nextPoints - currentPoints)).clamp(0.0, 1.0);
     return ListView(padding: const EdgeInsets.all(18), children: [
       const Text('ألقابك', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w800, color: ink)),
@@ -496,10 +512,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       const Text('اجمع نقاط المذاكرة وافتح الألقاب تلقائيًا من الأدنى إلى الأعلى.', style: TextStyle(color: Colors.black54)),
       const SizedBox(height: 14),
       panel(child: Column(children: [
-        Icon(titleLevels[current]['icon'] as IconData, size: 48, color: accent),
+        Icon(Icons.workspace_premium_rounded, size: 48, color: accent),
         const SizedBox(height: 8),
-        const Text('لقبك الحالي', style: TextStyle(color: Colors.black54)),
-        Text(currentTitle, style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w800, color: ink)),
+        const Text('مستواك ولقبك الحالي', style: TextStyle(color: Colors.black54)),
+        Text('المستوى $current • $currentTitle', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: ink)),
         const SizedBox(height: 8),
         Text('$points نقطة', style: const TextStyle(fontWeight: FontWeight.bold)),
         const SizedBox(height: 12),
@@ -510,19 +526,20 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       const SizedBox(height: 14),
       const Text('سُلّم الألقاب', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: ink)),
       const SizedBox(height: 8),
-      ...List.generate(titleLevels.length, (i) {
-        final level = titleLevels[i];
-        final unlocked = points >= (level['points'] as int);
-        final isCurrent = i == current;
+      ...List.generate(100, (i) {
+        final levelNumber = i + 1;
+        final requiredPoints = pointsForLevel(levelNumber);
+        final unlocked = current >= levelNumber;
+        final isCurrent = levelNumber == current;
         return panel(child: Row(children: [
           CircleAvatar(
             backgroundColor: unlocked ? accent.withOpacity(.13) : Colors.black.withOpacity(.05),
-            child: Icon(level['icon'] as IconData, color: unlocked ? accent : Colors.grey),
+            child: Text('$levelNumber', style: TextStyle(fontWeight: FontWeight.bold, color: unlocked ? accent : Colors.grey)),
           ),
           const SizedBox(width: 12),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(level['name'] as String, style: TextStyle(fontWeight: FontWeight.bold, color: unlocked ? ink : Colors.black54)),
-            Text('${level['points']} نقطة', style: const TextStyle(color: Colors.black54, fontSize: 12)),
+            Text('المستوى $levelNumber • ${titleForLevel(levelNumber)}', style: TextStyle(fontWeight: FontWeight.bold, color: unlocked ? ink : Colors.black54)),
+            Text('$requiredPoints نقطة', style: const TextStyle(color: Colors.black54, fontSize: 12)),
           ])),
           Icon(unlocked ? (isCurrent ? Icons.workspace_premium : Icons.check_circle) : Icons.lock_outline,
             color: unlocked ? accent : Colors.grey),
@@ -538,7 +555,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       CircleAvatar(radius: 42, backgroundColor: accent.withOpacity(.13), child: Icon(activeTheme == 'crown' ? Icons.workspace_premium : Icons.person, size: 44, color: accent)),
       const SizedBox(height: 12),
       Text('$username 🔨', style: const TextStyle(fontSize: 23, fontWeight: FontWeight.bold)),
-      Text(currentTitle, style: TextStyle(color: accent, fontWeight: FontWeight.bold)),
+      Text('المستوى $currentLevel • $currentTitle', style: TextStyle(color: accent, fontWeight: FontWeight.bold)),
       const Text('اسمك الظاهر داخل التطبيق'),
       const SizedBox(height: 16),
       Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
