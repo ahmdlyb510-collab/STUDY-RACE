@@ -274,6 +274,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   int customBreakSeconds = 600;
   int? previousRank;
   bool cloudErrorShown = false;
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? profileSyncSubscription;
   final AudioPlayer audioPlayer = AudioPlayer();
   final modes = ['25 + 5', '30 + 5', '50 + 10', '90 + 15', 'مخصص'];
   int get elapsed => running && startedAt != null ? baseSeconds + (DateTime.now().millisecondsSinceEpoch - startedAt!) ~/ 1000 : baseSeconds;
@@ -623,7 +624,30 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     soundOn = p.getBool('soundOn') ?? true;
     if (running && startedAt != null) ticker = Timer.periodic(const Duration(seconds: 1), (_) { if (mounted) setState(() {}); });
     if (mounted) setState(() {});
-    if (FirebaseAuth.instance.currentUser != null) await claimUsername();
+    if (FirebaseAuth.instance.currentUser != null) {
+      await claimUsername();
+      startCloudProfileSync();
+    }
+  }
+  void startCloudProfileSync() {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+    profileSyncSubscription?.cancel();
+    profileSyncSubscription = FirebaseFirestore.instance
+        .collection('profiles').doc(user.uid).snapshots().listen((snapshot) {
+      if (!snapshot.exists || !mounted) return;
+      final cloudTotal = (snapshot.data()?['totalSeconds'] as num?)?.toInt();
+      if (cloudTotal == null || cloudTotal == totalSeconds) return;
+      setState(() => totalSeconds = cloudTotal);
+      persist();
+    }, onError: (_) {
+      if (mounted && !cloudErrorShown) {
+        cloudErrorShown = true;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تعذرت مزامنة إجمالي المذاكرة من السحابة.')),
+        );
+      }
+    });
   }
   Future<void> persist() async {
     final p = await SharedPreferences.getInstance();
@@ -1331,7 +1355,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) { if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive) persist(); }
   @override
-  void dispose() { ticker?.cancel(); WidgetsBinding.instance.removeObserver(this); audioPlayer.dispose(); super.dispose(); }
+  void dispose() { profileSyncSubscription?.cancel(); ticker?.cancel(); WidgetsBinding.instance.removeObserver(this); audioPlayer.dispose(); super.dispose(); }
   @override
   Widget build(BuildContext context) {
     final pages = [timerPage(), leaderboard(), systems(), shop(), profile(), const ChatHomePage()];
