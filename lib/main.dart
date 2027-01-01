@@ -516,17 +516,21 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       final targetUid = nameDoc.data()?['uid'] as String?;
       if (targetUid == null || targetUid == user.uid) throw StateError('invalid-player');
       final targetProfile = await db.collection('profiles').doc(targetUid).get();
-      final targetName = targetProfile.data()?['username'] as String? ?? normalized;
+      final targetData = targetProfile.data() ?? <String, dynamic>{};
+      final targetName = targetData['username'] as String? ?? normalized;
+      final targetPhoto = targetData['photoUrl'] as String?;
       await db.collection('challenges').add({
         'fromUid': user.uid, 'fromName': username,
+        'fromPhotoUrl': profilePhotoUrl ?? user.photoURL,
         'toUid': targetUid, 'toName': targetName,
+        'toPhotoUrl': targetPhoto,
         'members': [user.uid, targetUid],
         'durationHours': result['hours'],
         'status': 'pending',
         'createdAt': FieldValue.serverTimestamp(),
       });
       playEffect('challenge');
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم إرسال دعوة التحدي! 🏁')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('وصلت دعوة التحدي للاعب، وفي انتظار القبول أو الرفض 🏁')));
     } catch (_) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('لم نتمكن من إرسال الدعوة. تأكد من اسم اللاعب وإعدادات Firestore.')));
     }
@@ -1161,19 +1165,28 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           return Column(children: docs.map((doc) {
             final data = doc.data();
             final incoming = data['toUid'] == uid;
-            final other = incoming ? (data['fromName'] ?? 'لاعب') : (data['toName'] ?? 'لاعب');
+            final fromName = data['fromName'] as String? ?? 'لاعب';
+            final toName = data['toName'] as String? ?? 'لاعب';
+            final fromPhoto = data['fromPhotoUrl'] as String?;
+            final toPhoto = data['toPhotoUrl'] as String?;
             final status = data['status'] as String? ?? 'pending';
             final hours = (data['durationHours'] as num?)?.toInt() ?? 24;
-            return panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Widget player(String name, String? photo) => Expanded(child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 7),
+              CircleAvatar(radius: 25, backgroundColor: const Color(0xFFEDE9FF), backgroundImage: profileImageProvider(photo), child: photo == null || photo.isEmpty ? const Icon(Icons.person, color: violet) : null),
+            ]));
+            return panel(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Row(children: [
-                const Icon(Icons.sports_score, color: violet),
-                const SizedBox(width: 8),
-                Expanded(child: Text('${incoming ? 'تحدٍ من' : 'دعوة إلى'} $other', style: const TextStyle(fontWeight: FontWeight.bold))),
-                Text(hours == 1 ? 'ساعة' : hours == 24 ? 'يوم' : 'أسبوع', style: const TextStyle(color: Colors.black54)),
+                player(fromName, fromPhoto),
+                const Padding(padding: EdgeInsets.symmetric(horizontal: 10), child: Text('⚔️', style: TextStyle(fontSize: 27))),
+                player(toName, toPhoto),
               ]),
+              const SizedBox(height: 12),
+              Center(child: Text(hours == 1 ? 'مدة التحدي: ساعة واحدة' : hours == 24 ? 'مدة التحدي: يوم واحد' : 'مدة التحدي: أسبوع', style: const TextStyle(color: Colors.black54))),
               const SizedBox(height: 6),
-              Text(status == 'pending' ? (incoming ? 'بانتظار ردك' : 'بانتظار قبول اللاعب') : status == 'accepted' ? 'تم قبول التحدي 🏁' : status == 'declined' ? 'تم رفض التحدي' : status),
-              if (incoming && status == 'pending') Row(children: [
+              Center(child: Text(status == 'pending' ? (incoming ? 'وصلك تحدٍ — بانتظار قبولك أو رفضك' : 'وصلت الدعوة — في انتظار القبول أو الرفض') : status == 'accepted' ? 'تم قبول التحدي 🏁' : status == 'declined' ? 'تم رفض التحدي' : status)),
+              if (incoming && status == 'pending') Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                 TextButton(onPressed: () => answerChallenge(doc.id, 'declined'), child: const Text('رفض')),
                 const SizedBox(width: 8),
                 FilledButton(onPressed: () => answerChallenge(doc.id, 'accepted'), child: const Text('قبول')),
