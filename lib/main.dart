@@ -354,6 +354,714 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     nameController.dispose();
     if (result == null) return;
     final normalized = (result['username'] as String).toLowerCase();
+    if (!RegExp(r'^[a-z0-9_]{3,18}
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('اكتب اسم مستخدم صحيحًا.')));
+      return;
+    }
+    try {
+      final db = FirebaseFirestore.instance;
+      final nameDoc = await db.collection('usernames').doc(normalized).get();
+      final targetUid = nameDoc.data()?['uid'] as String?;
+      if (targetUid == null || targetUid == user.uid) throw StateError('invalid-player');
+      final targetProfile = await db.collection('profiles').doc(targetUid).get();
+      final targetName = targetProfile.data()?['username'] as String? ?? normalized;
+      await db.collection('challenges').add({
+        'fromUid': user.uid, 'fromName': username,
+        'toUid': targetUid, 'toName': targetName,
+        'members': [user.uid, targetUid],
+        'durationHours': result['hours'],
+        'status': 'pending',
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم إرسال دعوة التحدي! 🏁')));
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('لم نتمكن من إرسال الدعوة. تأكد من اسم اللاعب وإعدادات Firestore.')));
+    }
+  }
+  Future<void> answerChallenge(String id, String status) async {
+    try {
+      await FirebaseFirestore.instance.collection('challenges').doc(id).update({
+        'status': status,
+        'acceptedAt': FieldValue.serverTimestamp(),
+      });
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(status == 'accepted' ? 'قبلت التحدي! بالتوفيق 🏁' : 'تم رفض الدعوة.')));
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذر تحديث التحدي.')));
+    }
+  }
+  Future<void> createTeam() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+    final controller = TextEditingController();
+    final name = await showDialog<String>(context: context, builder: (ctx) => AlertDialog(
+      title: const Text('إنشاء فريق'),
+      content: TextField(controller: controller, maxLength: 22, decoration: const InputDecoration(labelText: 'اسم الفريق')),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')), FilledButton(onPressed: () => Navigator.pop(ctx, controller.text.trim()), child: const Text('إنشاء'))],
+    ));
+    controller.dispose();
+    if (name == null || name.isEmpty) return;
+    try {
+      final ref = FirebaseFirestore.instance.collection('teams').doc();
+      final code = ref.id.substring(0, 6).toUpperCase();
+      await ref.set({
+        'name': name, 'ownerUid': user.uid, 'ownerName': username,
+        'members': [user.uid], 'inviteCode': code,
+        'createdAt': FieldValue.serverTimestamp(), 'isOpen': true,
+      });
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تم إنشاء الفريق! رمز الانضمام: $code')));
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذر إنشاء الفريق.')));
+    }
+  }
+  Future<void> joinTeam() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+    final controller = TextEditingController();
+    final code = await showDialog<String>(context: context, builder: (ctx) => AlertDialog(
+      title: const Text('الانضمام لفريق'),
+      content: TextField(controller: controller, maxLength: 6, textCapitalization: TextCapitalization.characters, decoration: const InputDecoration(labelText: 'رمز الفريق')),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')), FilledButton(onPressed: () => Navigator.pop(ctx, controller.text.trim().toUpperCase()), child: const Text('انضمام'))],
+    ));
+    controller.dispose();
+    if (code == null || code.length != 6) return;
+    try {
+      final query = await FirebaseFirestore.instance.collection('teams').where('inviteCode', isEqualTo: code).limit(1).get();
+      if (query.docs.isEmpty) throw StateError('not-found');
+      await query.docs.first.reference.update({'members': FieldValue.arrayUnion([user.uid])});
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('انضممت إلى الفريق بنجاح! 👥')));
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('رمز الفريق غير صحيح أو تعذر الانضمام.')));
+    }
+  }
+
+  static const products = <Map<String, dynamic>>[
+    {'id': 'violet', 'title': 'الثيم البنفسجي', 'price': 0, 'color': 0xFF7257F5, 'icon': Icons.auto_awesome},
+    {'id': 'ocean', 'title': 'الثيم البحري', 'price': 15, 'color': 0xFF168AAD, 'icon': Icons.water},
+    {'id': 'forest', 'title': 'الثيم الأخضر', 'price': 20, 'color': 0xFF299D70, 'icon': Icons.eco},
+    {'id': 'sunset', 'title': 'الثيم البرتقالي', 'price': 25, 'color': 0xFFE67E22, 'icon': Icons.wb_twilight},
+    {'id': 'crown', 'title': 'شارة التاج', 'price': 30, 'color': 0xFFFFB703, 'icon': Icons.workspace_premium},
+  ];
+  Color get accent => Color((products.firstWhere((e) => e['id'] == activeTheme, orElse: () => products.first)['color'] as int));
+  @override
+  void initState() { super.initState(); WidgetsBinding.instance.addObserver(this); load(); }
+  Future<void> load() async {
+    final p = await SharedPreferences.getInstance();
+    try { history = (jsonDecode(p.getString('history') ?? '[]') as List).map((e) => Map<String,dynamic>.from(e)).toList(); } catch (_) { history = []; }
+    baseSeconds = p.getInt('baseSeconds') ?? 0;
+    totalSeconds = p.getInt('totalSeconds') ?? 0;
+    spentPoints = p.getInt('spentPoints') ?? 0;
+    bonusPoints = p.getInt('bonusPoints') ?? 0;
+    chestClaimedDay = p.getString('chestClaimedDay') ?? '';
+    inventory = p.getStringList('inventory') ?? [];
+    activeTheme = p.getString('activeTheme') ?? 'violet';
+    mode = p.getString('mode') ?? '50 + 10';
+    final savedParts = mode.split(' + ');
+    final restoredTarget = p.getInt('targetSeconds');
+    target = restoredTarget == null ? (savedParts.length == 2 ? int.parse(savedParts[0]) * 60 : null) : (restoredTarget < 0 ? null : restoredTarget);
+    startedAt = p.getInt('startedAt');
+    running = p.getBool('running') ?? false;
+    soundOn = p.getBool('soundOn') ?? true;
+    if (running && startedAt != null) ticker = Timer.periodic(const Duration(seconds: 1), (_) { if (mounted) setState(() {}); });
+    if (mounted) setState(() {});
+    if (FirebaseAuth.instance.currentUser != null) await claimUsername();
+  }
+  Future<void> persist() async {
+    final p = await SharedPreferences.getInstance();
+    await p.setInt('baseSeconds', baseSeconds);
+    await p.setInt('totalSeconds', totalSeconds);
+    await p.setInt('spentPoints', spentPoints);
+    await p.setInt('bonusPoints', bonusPoints);
+    await p.setString('chestClaimedDay', chestClaimedDay);
+    await p.setStringList('inventory', inventory);
+    await p.setString('activeTheme', activeTheme);
+    await p.setString('mode', mode);
+    await p.setInt('targetSeconds', target ?? -1);
+    await p.setBool('running', running);
+    await p.setBool('soundOn', soundOn);
+    if (startedAt == null) { await p.remove('startedAt'); } else { await p.setInt('startedAt', startedAt!); }
+    await p.setString('history', jsonEncode(history));
+  }
+  Future<void> playEffect(String file) async {
+    if (!soundOn) return;
+    try {
+      await audioPlayer.stop();
+      await audioPlayer.play(AssetSource('audio/$file.wav'), volume: .85);
+    } catch (_) {}
+  }
+  void beep() { playEffect('tap'); HapticFeedback.selectionClick(); }
+  void startFeedback() { playEffect('start'); HapticFeedback.mediumImpact(); }
+  void pauseFeedback() { playEffect('pause'); HapticFeedback.lightImpact(); }
+  void resetFeedback() { playEffect('reset'); HapticFeedback.heavyImpact(); }
+  String fmt(int v) {
+    final h = v ~/ 3600, m = (v % 3600) ~/ 60, s = v % 60;
+    return '${h.toString().padLeft(2,'0')}:${m.toString().padLeft(2,'0')}:${s.toString().padLeft(2,'0')}';
+  }
+  Future<void> signInWithGoogle() async {
+    try {
+      final googleUser = await GoogleSignIn.instance.authenticate();
+      final googleAuth = googleUser.authentication;
+      final idToken = googleAuth.idToken;
+      if (idToken == null || idToken.isEmpty) {
+        throw StateError('لم يصل Google ID token. تحقق من إعداد Web OAuth Client ID وSHA-1.');
+      }
+      final credential = GoogleAuthProvider.credential(idToken: idToken);
+      await FirebaseAuth.instance.signInWithCredential(credential);
+      if (mounted) setState(() {});
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم تسجيل الدخول بحساب Google')));
+      try {
+        await claimUsername();
+      } catch (error) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تم تسجيل الدخول، لكن تعذر حفظ اسم المستخدم: $error')));
+      }
+    } on FirebaseAuthException catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('فشل Firebase (${error.code}): ${error.message ?? 'بدون تفاصيل'}')));
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('فشل تسجيل Google: $error')));
+    }
+  }
+
+
+  Future<void> claimUsername() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+    final db = FirebaseFirestore.instance;
+    final profileRef = db.collection('profiles').doc(user.uid);
+    final profile = await profileRef.get();
+    if (profile.exists) {
+      username = (profile.data()?['username'] as String?) ?? 'YOUSEF';
+      if (mounted) setState(() {});
+      return;
+    }
+    final controller = TextEditingController(text: 'YOUSEF');
+    String? chosen;
+    while (chosen == null && mounted) {
+      final value = await showDialog<String>(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => AlertDialog(
+          title: const Text('اختر اسم مستخدم فريد'),
+          content: TextField(controller: controller, maxLength: 18, textDirection: TextDirection.ltr,
+            decoration: const InputDecoration(hintText: 'مثال: YOUSEF_7', helperText: 'حروف إنجليزية وأرقام و _ فقط')),
+          actions: [FilledButton(onPressed: () => Navigator.pop(ctx, controller.text.trim()), child: const Text('تأكيد'))],
+        ),
+      );
+      if (value == null) break;
+      final normalized = value.toLowerCase();
+      if (!RegExp(r'^[a-z0-9_]{3,18}$').hasMatch(normalized)) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('اكتب 3 إلى 18 حرفًا أو رقمًا أو _')));
+        continue;
+      }
+      try {
+        await db.runTransaction((tx) async {
+          final nameRef = db.collection('usernames').doc(normalized);
+          final nameDoc = await tx.get(nameRef);
+          if (nameDoc.exists) throw StateError('username-taken');
+          tx.set(nameRef, {'uid': user.uid});
+          tx.set(profileRef, {
+            'uid': user.uid,
+            'username': value,
+            'usernameLower': normalized,
+            'displayName': user.displayName ?? value,
+            'createdAt': FieldValue.serverTimestamp(),
+            'totalSeconds': 0,
+          });
+        });
+        chosen = value;
+      } on StateError {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('اسم المستخدم مستخدم بالفعل. اختر اسمًا آخر.')));
+      } catch (_) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذر حفظ الاسم. تأكد من إعداد Firestore ثم حاول مجددًا.')));
+        break;
+      }
+    }
+    controller.dispose();
+    if (chosen != null && mounted) setState(() => username = chosen!);
+  }
+
+  Future<void> saveCloudSession(int seconds) async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null || seconds <= 0) return;
+    try {
+      final db = FirebaseFirestore.instance;
+      final profileRef = db.collection('profiles').doc(user.uid);
+      await db.collection('study_sessions').add({
+        'uid': user.uid,
+        'username': username,
+        'seconds': seconds,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+      final today = DateTime.now();
+      final dayKey = '${today.year.toString().padLeft(4, '0')}-${today.month.toString().padLeft(2, '0')}-${today.day.toString().padLeft(2, '0')}';
+      await db.runTransaction((transaction) async {
+        final profileSnapshot = await transaction.get(profileRef);
+        final data = profileSnapshot.data() ?? <String, dynamic>{};
+        final oldTotal = (data['totalSeconds'] as num?)?.toInt() ?? 0;
+        final oldSessions = (data['sessionCount'] as num?)?.toInt() ?? 0;
+        final oldLongest = (data['longestSessionSeconds'] as num?)?.toInt() ?? 0;
+        transaction.set(profileRef, {
+          'uid': user.uid,
+          'username': username,
+          'totalSeconds': oldTotal + seconds,
+          'sessionCount': oldSessions + 1,
+          'longestSessionSeconds': math.max(oldLongest, seconds),
+          'studyDays': FieldValue.arrayUnion([dayKey]),
+          'updatedAt': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
+      });
+    } catch (_) {
+      if (mounted && !cloudErrorShown) {
+        cloudErrorShown = true;
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('حُفظت الجلسة على جهازك، لكن تعذرت مزامنتها سحابيًا. تحقق من إعداد Firestore.')));
+      }
+    }
+  }
+
+  Future<void> signOut() async {
+    await GoogleSignIn.instance.signOut();
+    await FirebaseAuth.instance.signOut();
+    if (mounted) setState(() {});
+  }
+
+  Future<void> buyProduct(Map<String, dynamic> product) async {
+    final id = product['id'] as String;
+    if (inventory.contains(id)) {
+      setState(() => activeTheme = id);
+      await persist();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تم تفعيل ' + (product['title'] as String))));
+      return;
+    }
+    final price = product['price'] as int;
+    if (points < price) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('نقاطك غير كافية. واصل المذاكرة لجمع نقاط أكثر.')));
+      return;
+    }
+    setState(() { spentPoints += price; inventory.add(id); activeTheme = id; });
+    await persist();
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('مبروك! اشتريت ' + (product['title'] as String))));
+  }
+
+  Future<void> chooseCustomDuration() async {
+    final controller = TextEditingController(text: '45');
+    final minutes = await showDialog<int>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('جلسة مخصصة'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(labelText: 'مدة التركيز بالدقائق', suffixText: 'دقيقة'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, int.tryParse(controller.text)), child: const Text('حفظ')),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (minutes == null || minutes < 1 || minutes > 600) return;
+    setState(() { mode = 'مخصص'; target = minutes * 60; });
+    await persist();
+  }
+  Future<void> completeFocus() async {
+    await pause();
+    playEffect('complete');
+    if (!mounted) return;
+    setState(() => baseSeconds = 0);
+    await persist();
+    final parts = mode.split(' + ');
+    final rest = parts.length == 2 ? parts[1] : '5';
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('أحسنت! اكتملت الجلسة 🎉'),
+        content: Text('أنهيت وقت التركيز. خذ استراحة مقترحة لمدة $rest دقائق ثم ابدأ جلسة جديدة.'),
+        actions: [FilledButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('تمام'))],
+      ),
+    );
+  }
+  void start() {
+    if (running) return;
+    startFeedback();
+    setState(() { running = true; startedAt = DateTime.now().millisecondsSinceEpoch; });
+    ticker?.cancel();
+    ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      setState(() {});
+      if (target != null && elapsed >= target!) completeFocus();
+    });
+    persist();
+  }
+  Future<void> pause() async {
+    if (!running) return;
+    pauseFeedback();
+    final now = DateTime.now();
+    final add = elapsed - baseSeconds;
+    ticker?.cancel();
+    setState(() {
+      baseSeconds += add; totalSeconds += add; running = false; startedAt = null;
+      if (add > 0) history.add({'date': now.toIso8601String(), 'seconds': add});
+    });
+    await persist();
+    await saveCloudSession(add);
+  }
+  Future<void> reset() async {
+    if (running) await pause();
+    resetFeedback();
+    setState(() { baseSeconds = 0; target = null; });
+    await persist();
+  }
+  int periodSeconds() {
+    final now = DateTime.now();
+    return history.fold<int>(0, (sum, item) {
+      final d = DateTime.tryParse(item['date'] as String? ?? '');
+      if (d == null) return sum;
+      bool include;
+      if (period == 'اليوم') include = d.year == now.year && d.month == now.month && d.day == now.day;
+      else if (period == 'الأسبوع') include = now.difference(d).inDays < 7 && !d.isAfter(now);
+      else include = d.year == now.year && d.month == now.month;
+      return sum + (include ? (item['seconds'] as num).toInt() : 0);
+    }) + (running ? elapsed - baseSeconds : 0);
+  }
+  Widget panel({required Widget child, EdgeInsets padding = const EdgeInsets.all(18)}) => AnimatedContainer(
+    duration: const Duration(milliseconds: 260),
+    curve: Curves.easeOutCubic,
+    child: Card(child: Padding(padding: padding, child: child)),
+  );
+  Widget timerPage() => ListView(padding: const EdgeInsets.fromLTRB(18, 12, 18, 22), children: [
+    Container(padding: const EdgeInsets.all(22), decoration: BoxDecoration(borderRadius: BorderRadius.circular(28),
+      gradient: LinearGradient(begin: Alignment.topRight, end: Alignment.bottomLeft, colors: [ink, accent, accent.withOpacity(.82)])),
+      child: Column(children: [
+        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+          const Text('مساحة إنجازك', style: TextStyle(color: Colors.white70, fontSize: 15)),
+          IconButton(onPressed: () async { setState(() => soundOn = !soundOn); await persist(); beep(); }, icon: Icon(soundOn ? Icons.volume_up_rounded : Icons.volume_off_rounded, color: Colors.white)),
+        ]),
+        const SizedBox(height: 16),
+        const Text('وقت المذاكرة', style: TextStyle(color: Colors.white70)),
+        const SizedBox(height: 8),
+        AnimatedSwitcher(
+          duration: const Duration(milliseconds: 220),
+          switchInCurve: Curves.easeOutBack,
+          transitionBuilder: (child, animation) => FadeTransition(
+            opacity: animation,
+            child: ScaleTransition(scale: Tween<double>(begin: .94, end: 1).animate(animation), child: child),
+          ),
+          child: Text(fmt(elapsed), key: ValueKey(fmt(elapsed)),
+            style: const TextStyle(color: Colors.white, fontSize: 42, fontWeight: FontWeight.w800, letterSpacing: 1)),
+        ),
+        const SizedBox(height: 22),
+        Row(children: [
+          Expanded(child: FilledButton.icon(style: FilledButton.styleFrom(backgroundColor: mint, foregroundColor: ink, padding: const EdgeInsets.symmetric(vertical: 14)),
+            onPressed: running ? pause : start, icon: Icon(running ? Icons.pause_rounded : Icons.play_arrow_rounded),
+            label: Text(running ? 'إيقاف مؤقت' : 'ابدأ المذاكرة', style: const TextStyle(fontWeight: FontWeight.bold)))),
+          const SizedBox(width: 10),
+          IconButton.filledTonal(style: IconButton.styleFrom(backgroundColor: Colors.white24, foregroundColor: Colors.white, padding: const EdgeInsets.all(14)), onPressed: reset, icon: const Icon(Icons.refresh_rounded)),
+        ]),
+      ])),
+    const SizedBox(height: 16),
+    Row(children: [
+      Expanded(child: panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Icon(Icons.auto_awesome, color: violet), const SizedBox(height: 8),
+        const Text('إجمالي مذاكرتك', style: TextStyle(color: Colors.black54)),
+        Text(fmt(totalSeconds + (running ? elapsed - baseSeconds : 0)), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+      ]))),
+      const SizedBox(width: 10),
+      Expanded(child: panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Icon(Icons.local_fire_department, color: Color(0xFFFF9A43)), const SizedBox(height: 8),
+        const Text('نظامك الحالي', style: TextStyle(color: Colors.black54)),
+        Text(mode, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+      ]))),
+    ]),
+    const SizedBox(height: 10),
+    const Text('اختر نظام المذاكرة', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: ink)),
+    const SizedBox(height: 9),
+    Wrap(spacing: 8, runSpacing: 8, children: modes.map((m) => ChoiceChip(label: Text(m), selected: mode == m, onSelected: (_) async {
+      beep();
+      if (m == 'مخصص') { await chooseCustomDuration(); return; }
+      setState(() { mode = m; final parts = m.split(' + '); target = parts.length == 2 ? int.parse(parts[0]) * 60 : null; });
+      await persist();
+    })).toList()),
+    const SizedBox(height: 12),
+    panel(child: Row(children: [Icon(Icons.stars_rounded, color: accent), const SizedBox(width: 10), Expanded(child: Text('رصيدك: $points نقطة', style: const TextStyle(fontWeight: FontWeight.bold)))])),
+    const SizedBox(height: 10),
+    panel(child: const Row(children: [Icon(Icons.save_outlined, color: violet), SizedBox(width: 10), Expanded(child: Text('يُحفظ وقتك على هذا الجهاز تلقائيًا، حتى بعد إغلاق التطبيق.'))])),
+  ]);
+
+  Widget leaderboard() {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      return ListView(padding: const EdgeInsets.all(18), children: [
+        const Text('المتصدرون', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w800, color: ink)),
+        const SizedBox(height: 12),
+        panel(child: Column(children: [
+          const Icon(Icons.groups_2_outlined, size: 42, color: violet),
+          const SizedBox(height: 8),
+          const Text('سجّل الدخول للمنافسة', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
+          const Text('بعد تسجيل الدخول واختيار اسم مستخدم، ستظهر جلساتك في لوحة المتصدرين المشتركة.', textAlign: TextAlign.center, style: TextStyle(color: Colors.black54)),
+          const SizedBox(height: 10),
+          FilledButton(onPressed: () => setState(() => tab = 4), child: const Text('الذهاب إلى حسابي')),
+        ])),
+      ]);
+    }
+    return ListView(padding: const EdgeInsets.all(18), children: [
+      const Text('المتصدرون', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w800, color: ink)),
+      const Text('ترتيب مشترك حسب وقت المذاكرة المسجل', style: TextStyle(color: Colors.black54)),
+      const SizedBox(height: 14),
+      SegmentedButton<String>(segments: const [
+        ButtonSegment(value: 'اليوم', label: Text('اليوم')),
+        ButtonSegment(value: 'الأسبوع', label: Text('الأسبوع')),
+        ButtonSegment(value: 'الشهر', label: Text('الشهر')),
+      ], selected: {period}, onSelectionChanged: (v) { beep(); setState(() { period = v.first; previousRank = null; }); }),
+      const SizedBox(height: 12),
+      StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: FirebaseFirestore.instance.collection('study_sessions').orderBy('createdAt', descending: true).limit(500).snapshots(),
+        builder: (context, snapshot) {
+          if (snapshot.hasError) return panel(child: const Text('تعذر تحميل المتصدرين. تأكد من إعداد Firestore وقواعد الأمان.', textAlign: TextAlign.center));
+          if (!snapshot.hasData) return const Padding(padding: EdgeInsets.all(30), child: Center(child: CircularProgressIndicator()));
+          final now = DateTime.now();
+          final totals = <String, Map<String, dynamic>>{};
+          for (final doc in snapshot.data!.docs) {
+            final data = doc.data();
+            final stamp = data['createdAt'];
+            if (stamp is! Timestamp) continue;
+            final date = stamp.toDate();
+            final include = period == 'اليوم'
+              ? date.year == now.year && date.month == now.month && date.day == now.day
+              : period == 'الأسبوع'
+                ? !date.isAfter(now) && now.difference(date).inDays < 7
+                : date.year == now.year && date.month == now.month;
+            if (!include) continue;
+            final uid = data['uid'] as String? ?? '';
+            if (uid.isEmpty) continue;
+            final row = totals.putIfAbsent(uid, () => {'uid': uid, 'username': data['username'] ?? 'مستخدم', 'seconds': 0});
+            row['seconds'] = (row['seconds'] as int) + ((data['seconds'] as num?)?.toInt() ?? 0);
+          }
+          final rows = totals.values.toList()..sort((a,b) => (b['seconds'] as int).compareTo(a['seconds'] as int));
+          final myIndex = rows.indexWhere((e) => e['uid'] == user.uid);
+          final rank = myIndex < 0 ? null : myIndex + 1;
+          if (rank != null && previousRank != null && rank < previousRank!) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('مبروك! تقدمت إلى المركز $rank 🏆')));
+            });
+          }
+          if (rank != null) previousRank = rank;
+          if (rows.isEmpty) return panel(child: const Text('لا توجد جلسات مسجلة في هذه الفترة بعد. ابدأ أول جلسة!', textAlign: TextAlign.center));
+          return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+            stream: FirebaseFirestore.instance.collection('profiles').snapshots(),
+            builder: (context, profileSnapshot) {
+              final lifetimePoints = <String, int>{};
+              if (profileSnapshot.hasData) {
+                for (final profileDoc in profileSnapshot.data!.docs) {
+                  final lifetimeSeconds = (profileDoc.data()['totalSeconds'] as num?)?.toInt() ?? 0;
+                  lifetimePoints[profileDoc.id] = lifetimeSeconds ~/ 600;
+                }
+              }
+              return Column(children: [
+                if (rank != null) panel(child: Text('ترتيبك الحالي: المركز $rank', textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17))),
+                ...List.generate(rows.length, (i) {
+                  final row = rows[i];
+                  final place = i + 1;
+                  final medal = place == 1 ? '🥇' : place == 2 ? '🥈' : place == 3 ? '🥉' : '$place.';
+                  final mine = row['uid'] == user.uid;
+                  final uid = row['uid'] as String;
+                  final playerLevel = levelForPoints(lifetimePoints[uid] ?? ((row['seconds'] as int) ~/ 600));
+                  Map<String, dynamic> profileData = <String, dynamic>{};
+                  for (final profileDoc in profileSnapshot.data?.docs ?? <QueryDocumentSnapshot<Map<String, dynamic>>>[]) {
+                    if (profileDoc.id == uid) {
+                      profileData = profileDoc.data();
+                      break;
+                    }
+                  }
+                  final badges = achievementBadges(profileData).take(3).toList();
+                  return panel(child: Row(children: [
+                    SizedBox(width: 42, child: Text(medal, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold))),
+                    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('${row['username']}${mine ? ' 🔨' : ''}', style: TextStyle(fontWeight: FontWeight.bold, color: mine ? violet : ink)),
+                      Text('المستوى $playerLevel • ${titleForLevel(playerLevel)}', style: TextStyle(fontSize: 11, color: mine ? violet : Colors.black54)),
+                      if (badges.isNotEmpty) Wrap(spacing: 4, runSpacing: 2, children: badges.map((badge) => Text(badge, style: const TextStyle(fontSize: 10, color: Colors.black54))).toList()),
+                    ])),
+                    Text(fmt(row['seconds'] as int), style: const TextStyle(fontWeight: FontWeight.bold)),
+                  ]));
+                }),
+              ]);
+            },
+          );
+        },
+      ),
+    ]);
+  }
+  Widget systems() => ListView(padding: const EdgeInsets.all(18), children: [
+    const Text('أنظمة المذاكرة', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: ink)),
+    const SizedBox(height: 12),
+    ...modes.map((m) => panel(child: ListTile(contentPadding: EdgeInsets.zero,
+      leading: const CircleAvatar(backgroundColor: Color(0xFFEDE9FF), child: Icon(Icons.timer_outlined, color: violet)),
+      title: Text(m, style: const TextStyle(fontWeight: FontWeight.bold)),
+      subtitle: Text(m == 'مخصص' ? 'اختر مدة التركيز بنفسك' : 'تركيز لمدة ' + m.split(' + ')[0] + ' دقيقة، ثم استراحة مقترحة'),
+      trailing: const Icon(Icons.chevron_left),
+      onTap: () async { beep(); if (m == 'مخصص') { await chooseCustomDuration(); setState(() => tab = 0); return; } setState(() { mode = m; final p = m.split(' + '); target = p.length == 2 ? int.parse(p[0]) * 60 : null; tab = 0; }); await persist(); },
+    ))),
+  ]);
+  Widget shop() {
+    final current = currentLevel;
+    final nextPoints = current < 100 ? pointsForLevel(current + 1) : null;
+    final currentPoints = pointsForLevel(current);
+    final progress = nextPoints == null ? 1.0 : ((points - currentPoints) / (nextPoints - currentPoints)).clamp(0.0, 1.0);
+    return ListView(padding: const EdgeInsets.all(18), children: [
+      const Text('ألقابك', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w800, color: ink)),
+      const SizedBox(height: 6),
+      const Text('اجمع نقاط المذاكرة وافتح الألقاب تلقائيًا من الأدنى إلى الأعلى.', style: TextStyle(color: Colors.black54)),
+      const SizedBox(height: 14),
+      panel(child: Column(children: [
+        Icon(Icons.workspace_premium_rounded, size: 48, color: accent),
+        const SizedBox(height: 8),
+        const Text('مستواك ولقبك الحالي', style: TextStyle(color: Colors.black54)),
+        Text('المستوى $current • $currentTitle', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: ink)),
+        const SizedBox(height: 8),
+        Text('$points نقطة', style: const TextStyle(fontWeight: FontWeight.bold)),
+        const SizedBox(height: 12),
+        LinearProgressIndicator(value: progress, minHeight: 9, borderRadius: BorderRadius.circular(20), color: accent, backgroundColor: accent.withOpacity(.12)),
+        const SizedBox(height: 8),
+        Text(nextPoints == null ? 'وصلت لأعلى لقب! تستحق التهنئة 🏆' : 'باقي ${nextPoints - points} نقطة للقب التالي'),
+      ])),
+      const SizedBox(height: 14),
+      const Text('سُلّم الألقاب', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: ink)),
+      const SizedBox(height: 8),
+      ...List.generate(100, (i) {
+        final levelNumber = i + 1;
+        final requiredPoints = pointsForLevel(levelNumber);
+        final unlocked = current >= levelNumber;
+        final isCurrent = levelNumber == current;
+        return panel(child: Row(children: [
+          CircleAvatar(
+            backgroundColor: unlocked ? accent.withOpacity(.13) : Colors.black.withOpacity(.05),
+            child: Text('$levelNumber', style: TextStyle(fontWeight: FontWeight.bold, color: unlocked ? accent : Colors.grey)),
+          ),
+          const SizedBox(width: 12),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('المستوى $levelNumber • ${titleForLevel(levelNumber)}', style: TextStyle(fontWeight: FontWeight.bold, color: unlocked ? ink : Colors.black54)),
+            Text('$requiredPoints نقطة', style: const TextStyle(color: Colors.black54, fontSize: 12)),
+          ])),
+          Icon(unlocked ? (isCurrent ? Icons.workspace_premium : Icons.check_circle) : Icons.lock_outline,
+            color: unlocked ? accent : Colors.grey),
+        ]));
+      }),
+    ]);
+  }
+
+  Widget profile() {
+    final user = FirebaseAuth.instance.currentUser;
+    return ListView(padding: const EdgeInsets.all(18), children: [
+    panel(child: Column(children: [
+      CircleAvatar(radius: 42, backgroundColor: accent.withOpacity(.13), child: Icon(activeTheme == 'crown' ? Icons.workspace_premium : Icons.person, size: 44, color: accent)),
+      const SizedBox(height: 12),
+      Text('$username 🔨', style: const TextStyle(fontSize: 23, fontWeight: FontWeight.bold)),
+      Text('المستوى $currentLevel • $currentTitle', style: TextStyle(color: accent, fontWeight: FontWeight.bold)),
+      const Text('اسمك الظاهر داخل التطبيق'),
+      const SizedBox(height: 16),
+      Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+        Column(children: [Text('$points', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)), const Text('النقاط')]),
+        Column(children: [Text(fmt(totalSeconds + (running ? elapsed - baseSeconds : 0)), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)), const Text('إجمالي المذاكرة')]),
+        Column(children: [Text(history.length.toString(), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)), const Text('جلسة')]),
+      ]),
+    ])),
+    const SizedBox(height: 12),
+    panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Text('إنجازاتك', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
+      const SizedBox(height: 8),
+      ...achievementBadges({
+        'sessionCount': history.length,
+        'totalSeconds': totalSeconds + (running ? elapsed - baseSeconds : 0),
+        'longestSessionSeconds': history.fold<int>(0, (best, entry) => math.max(best, (entry['seconds'] as num?)?.toInt() ?? 0)),
+        'studyDays': history.map((entry) {
+          final date = DateTime.tryParse(entry['date'] as String? ?? '');
+          return date == null ? '' : '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+        }).where((key) => key.isNotEmpty).toSet().toList(),
+      }).map((badge) => Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Text(badge))),
+      if (achievementBadges({
+        'sessionCount': history.length,
+        'totalSeconds': totalSeconds,
+        'longestSessionSeconds': history.fold<int>(0, (best, entry) => math.max(best, (entry['seconds'] as num?)?.toInt() ?? 0)),
+        'studyDays': history.map((entry) {
+          final date = DateTime.tryParse(entry['date'] as String? ?? '');
+          return date == null ? '' : '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+        }).where((key) => key.isNotEmpty).toSet().toList(),
+      }).isEmpty) const Text('ابدأ جلسات المذاكرة لفتح إنجازاتك!'),
+      const Divider(),
+      const Text('إنجازات التحديات', style: TextStyle(fontWeight: FontWeight.bold)),
+      const Text('🥇 أول فوز • 🏆 5 انتصارات • 👑 10 انتصارات', style: TextStyle(color: Colors.black54, fontSize: 12)),
+      const Text('ستُفعّل عند إضافة نظام التحديات بين اللاعبين.', style: TextStyle(color: Colors.black54, fontSize: 11)),
+    ])),
+    const SizedBox(height: 12),
+    panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Text('حساب Google', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
+      const SizedBox(height: 8),
+      if (user == null) ...[
+        const Text('سجّل الدخول واختر اسم مستخدم فريد للمشاركة في لوحة المتصدرين.', style: TextStyle(color: Colors.black54)),
+        const SizedBox(height: 10),
+        SizedBox(width: double.infinity, child: FilledButton.icon(
+          onPressed: signInWithGoogle,
+          icon: const Icon(Icons.login),
+          label: const Text('تسجيل الدخول باستخدام Google'),
+        )),
+      ] else ...[
+        Text(user.displayName ?? 'تم تسجيل الدخول', style: const TextStyle(fontWeight: FontWeight.w600)),
+        Text(user.email ?? '', style: const TextStyle(color: Colors.black54)),
+        const SizedBox(height: 10),
+        SizedBox(width: double.infinity, child: OutlinedButton.icon(
+          onPressed: signOut,
+          icon: const Icon(Icons.logout),
+          label: const Text('تسجيل الخروج'),
+        )),
+      ],
+    ])),
+    const SizedBox(height: 12),
+    panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Text('آخر جلسات المذاكرة', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
+      const SizedBox(height: 8),
+      if (history.isEmpty) const Text('لا توجد جلسات مسجلة بعد.', style: TextStyle(color: Colors.black54)),
+      ...history.reversed.take(8).map((entry) {
+        final date = DateTime.tryParse(entry['date'] as String? ?? '');
+        final label = date == null ? 'جلسة مذاكرة' : date.day.toString() + '/' + date.month.toString() + '/' + date.year.toString();
+        return ListTile(dense: true, contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.history, color: violet),
+          title: Text(label),
+          trailing: Text(fmt((entry['seconds'] as num?)?.toInt() ?? 0), style: const TextStyle(fontWeight: FontWeight.bold)),
+        );
+      }),
+    ])),
+  ]);
+  }
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) { if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive) persist(); }
+  @override
+  void dispose() { ticker?.cancel(); WidgetsBinding.instance.removeObserver(this); audioPlayer.dispose(); super.dispose(); }
+  @override
+  Widget build(BuildContext context) {
+    final pages = [timerPage(), leaderboard(), systems(), shop(), profile()];
+    return Scaffold(
+      appBar: AppBar(title: const Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.bolt_rounded, color: violet), SizedBox(width: 6), Text('STUDY RACE', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: .5))]), centerTitle: true),
+      body: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 320),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
+        transitionBuilder: (child, animation) => FadeTransition(
+          opacity: animation,
+          child: SlideTransition(
+            position: Tween<Offset>(begin: const Offset(0, .025), end: Offset.zero).animate(animation),
+            child: child,
+          ),
+        ),
+        child: KeyedSubtree(key: ValueKey(tab), child: pages[tab]),
+      ),
+      bottomNavigationBar: NavigationBar(selectedIndex: tab, onDestinationSelected: (v) { beep(); setState(() => tab = v); }, destinations: const [
+        NavigationDestination(icon: Icon(Icons.timer_outlined), selectedIcon: Icon(Icons.timer), label: 'الرئيسية'),
+        NavigationDestination(icon: Icon(Icons.emoji_events_outlined), selectedIcon: Icon(Icons.emoji_events), label: 'المتصدرون'),
+        NavigationDestination(icon: Icon(Icons.school_outlined), selectedIcon: Icon(Icons.school), label: 'الأنظمة'),
+        NavigationDestination(icon: Icon(Icons.workspace_premium_outlined), selectedIcon: Icon(Icons.workspace_premium), label: 'الألقاب'),
+        NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'حسابي'),
+      ]),
+    );
+  }
 }).hasMatch(normalized)) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('اكتب اسم مستخدم صحيحًا.')));
       return;
