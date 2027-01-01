@@ -143,7 +143,64 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       );
       if (value == null) break;
       final normalized = value.toLowerCase();
-      if (!RegExp(r'^[a-z0-9_]{3,18}
+      if (!RegExp(r'^[a-z0-9_]{3,18}$').hasMatch(normalized)) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('اكتب 3 إلى 18 حرفًا أو رقمًا أو _')));
+        continue;
+      }
+      try {
+        await db.runTransaction((tx) async {
+          final nameRef = db.collection('usernames').doc(normalized);
+          final nameDoc = await tx.get(nameRef);
+          if (nameDoc.exists) throw StateError('username-taken');
+          tx.set(nameRef, {'uid': user.uid});
+          tx.set(profileRef, {
+            'uid': user.uid,
+            'username': value,
+            'usernameLower': normalized,
+            'displayName': user.displayName ?? value,
+            'createdAt': FieldValue.serverTimestamp(),
+            'totalSeconds': 0,
+          });
+        });
+        chosen = value;
+      } on StateError {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('اسم المستخدم مستخدم بالفعل. اختر اسمًا آخر.')));
+      } catch (_) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذر حفظ الاسم. تأكد من إعداد Firestore ثم حاول مجددًا.')));
+        break;
+      }
+    }
+    controller.dispose();
+    if (chosen != null && mounted) setState(() => username = chosen!);
+  }
+
+  Future<void> saveCloudSession(int seconds) async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null || seconds <= 0) return;
+    try {
+      final db = FirebaseFirestore.instance;
+      final profileRef = db.collection('profiles').doc(user.uid);
+      await db.collection('study_sessions').add({
+        'uid': user.uid,
+        'username': username,
+        'seconds': seconds,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+      await profileRef.set({
+        'uid': user.uid,
+        'username': username,
+        'totalSeconds': FieldValue.increment(seconds),
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+    } catch (_) {
+      if (mounted && !cloudErrorShown) {
+        cloudErrorShown = true;
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('حُفظت الجلسة على جهازك، لكن تعذرت مزامنتها سحابيًا. تحقق من إعداد Firestore.')));
+      }
+    }
+  }
+
+  Future<void> signOut() async {
     await GoogleSignIn.instance.signOut();
     await FirebaseAuth.instance.signOut();
     if (mounted) setState(() {});
