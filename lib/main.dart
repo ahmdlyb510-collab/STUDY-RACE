@@ -626,9 +626,79 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (mounted) setState(() {});
     if (FirebaseAuth.instance.currentUser != null) {
       await claimUsername();
+      await ensureSchoolGrade();
       startCloudProfileSync();
     }
   }
+
+  Future<void> ensureSchoolGrade() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null || !mounted) return;
+    final profileRef = FirebaseFirestore.instance.collection('profiles').doc(user.uid);
+    final snapshot = await profileRef.get();
+    final savedGrade = (snapshot.data()?['schoolGrade'] as String?)?.trim() ?? '';
+    if (savedGrade.isNotEmpty) {
+      schoolGrade = savedGrade;
+      return;
+    }
+
+    const grades = [
+      'الأول الإعدادي',
+      'الثاني الإعدادي',
+      'الثالث الإعدادي',
+      'الأول الثانوي',
+      'الثاني الثانوي',
+      'الثالث الثانوي',
+    ];
+    String? selectedGrade;
+    while (selectedGrade == null && mounted) {
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (dialogContext, setDialogState) => PopScope(
+            canPop: false,
+            child: AlertDialog(
+              title: const Text('حدد صفك الدراسي'),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text('قبل الدخول إلى التطبيق، اختر الصف الدراسي الحالي.'),
+                  const SizedBox(height: 14),
+                  DropdownButtonFormField<String>(
+                    value: selectedGrade,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'الصف الدراسي',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: grades.map((grade) => DropdownMenuItem<String>(
+                      value: grade,
+                      child: Text(grade),
+                    )).toList(),
+                    onChanged: (value) => setDialogState(() => selectedGrade = value),
+                  ),
+                ],
+              ),
+              actions: [
+                FilledButton(
+                  onPressed: selectedGrade == null ? null : () => Navigator.pop(dialogContext),
+                  child: const Text('حفظ ومتابعة'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      if (selectedGrade != null) {
+        await profileRef.set({'schoolGrade': selectedGrade}, SetOptions(merge: true));
+        schoolGrade = selectedGrade!;
+        if (mounted) setState(() {});
+      }
+    }
+  }
+
   void startCloudProfileSync() {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;
