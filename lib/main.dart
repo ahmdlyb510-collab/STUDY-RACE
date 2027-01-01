@@ -380,6 +380,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         'status': 'pending',
         'createdAt': FieldValue.serverTimestamp(),
       });
+      playEffect('challenge');
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم إرسال دعوة التحدي! 🏁')));
     } catch (_) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('لم نتمكن من إرسال الدعوة. تأكد من اسم اللاعب وإعدادات Firestore.')));
@@ -391,6 +392,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         'status': status,
         'acceptedAt': FieldValue.serverTimestamp(),
       });
+      if (status == 'accepted') playEffect('win');
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(status == 'accepted' ? 'قبلت التحدي! بالتوفيق 🏁' : 'تم رفض الدعوة.')));
     } catch (_) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذر تحديث التحدي.')));
