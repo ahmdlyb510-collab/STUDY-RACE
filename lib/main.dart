@@ -2,9 +2,17 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-void main() => runApp(const StudyRaceApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp();
+  await GoogleSignIn.instance.initialize();
+  runApp(const StudyRaceApp());
+}
 const ink = Color(0xFF10182B), violet = Color(0xFF7257F5), mint = Color(0xFF35D6B0);
 
 class StudyRaceApp extends StatelessWidget {
@@ -87,6 +95,27 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final h = v ~/ 3600, m = (v % 3600) ~/ 60, s = v % 60;
     return '${h.toString().padLeft(2,'0')}:${m.toString().padLeft(2,'0')}:${s.toString().padLeft(2,'0')}';
   }
+  Future<void> signInWithGoogle() async {
+    try {
+      final googleUser = await GoogleSignIn.instance.authenticate();
+      final googleAuth = googleUser.authentication;
+      final credential = GoogleAuthProvider.credential(idToken: googleAuth.idToken);
+      await FirebaseAuth.instance.signInWithCredential(credential);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم تسجيل الدخول بنجاح')));
+      if (mounted) setState(() {});
+    } on FirebaseAuthException catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذر تسجيل الدخول: ${e.message ?? e.code}')));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذر تسجيل الدخول بحساب Google. حاول مرة أخرى.')));
+    }
+  }
+
+  Future<void> signOut() async {
+    await GoogleSignIn.instance.signOut();
+    await FirebaseAuth.instance.signOut();
+    if (mounted) setState(() {});
+  }
+
   Future<void> buyProduct(Map<String, dynamic> product) async {
     final id = product['id'] as String;
     if (inventory.contains(id)) {
@@ -313,7 +342,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       ]));
     }),
   ]);
-  Widget profile() => ListView(padding: const EdgeInsets.all(18), children: [
+  Widget profile() {
+    final user = FirebaseAuth.instance.currentUser;
+    return ListView(padding: const EdgeInsets.all(18), children: [
     panel(child: Column(children: [
       CircleAvatar(radius: 42, backgroundColor: accent.withOpacity(.13), child: Icon(activeTheme == 'crown' ? Icons.workspace_premium : Icons.person, size: 44, color: accent)),
       const SizedBox(height: 12),
@@ -327,10 +358,27 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       ]),
     ])),
     const SizedBox(height: 12),
-    panel(child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text('حالة الحساب', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
-      SizedBox(height: 6),
-      Text('حساب محلي على هذا الجهاز. الاسم غير محجوز عالميًا ولا تتم مزامنة البيانات مع أجهزة أخرى حتى نضيف تسجيل الدخول والخادم.', style: TextStyle(color: Colors.black54, height: 1.5)),
+    panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Text('حساب Google', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
+      const SizedBox(height: 8),
+      if (user == null) ...[
+        const Text('سجّل الدخول لحسابك لربط هويتك بالتطبيق.', style: TextStyle(color: Colors.black54)),
+        const SizedBox(height: 10),
+        SizedBox(width: double.infinity, child: FilledButton.icon(
+          onPressed: signInWithGoogle,
+          icon: const Icon(Icons.login),
+          label: const Text('تسجيل الدخول باستخدام Google'),
+        )),
+      ] else ...[
+        Text(user.displayName ?? 'تم تسجيل الدخول', style: const TextStyle(fontWeight: FontWeight.w600)),
+        Text(user.email ?? '', style: const TextStyle(color: Colors.black54)),
+        const SizedBox(height: 10),
+        SizedBox(width: double.infinity, child: OutlinedButton.icon(
+          onPressed: signOut,
+          icon: const Icon(Icons.logout),
+          label: const Text('تسجيل الخروج'),
+        )),
+      ],
     ])),
     const SizedBox(height: 12),
     panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -348,6 +396,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       }),
     ])),
   ]);
+  }
   @override
   void dispose() { ticker?.cancel(); WidgetsBinding.instance.removeObserver(this); super.dispose(); }
   @override
