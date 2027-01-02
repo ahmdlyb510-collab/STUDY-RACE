@@ -416,8 +416,6 @@ class HomePage extends StatefulWidget {
   State<HomePage> createState() => _HomePageState();
 }
 class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
-  @override void initState() { super.initState(); WidgetsBinding.instance.addPostFrameCallback((_) => registerChatPushToken()); }
-
   int tab = 0, baseSeconds = 0, totalSeconds = 0;
   int? target, startedAt;
   bool running = false, soundOn = true;
@@ -870,7 +868,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   ];
   Color get accent => Color((products.firstWhere((e) => e['id'] == activeTheme, orElse: () => products.first)['color'] as int));
   @override
-  void initState() { super.initState(); WidgetsBinding.instance.addObserver(this); load(); }
+  void initState() { super.initState(); WidgetsBinding.instance.addObserver(this); load(); WidgetsBinding.instance.addPostFrameCallback((_) => registerChatPushToken()); }
 
   Future<void> requestFocusNotificationPermission() async {
     final android = sessionNotifications.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
