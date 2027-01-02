@@ -33,3 +33,18 @@ The function rejects expired/reused codes, validates that the old profile and us
 - The functions are source code only until deployed. Do not tell users recovery is live before deployment and verification.
 - Never use username/name alone as proof of ownership.
 - Keep `account_recovery_codes` inaccessible to clients. The current Firestore rules deny unspecified collections by default.
+
+
+## One-time password setup for the existing AML UID (no Cloud Functions deploy)
+
+If the original AML Auth user still exists, a trusted project owner can attach a password directly to that same Firebase Auth UID. This preserves the UID, profile, and study-session ownership and does not require deploying Cloud Functions or upgrading to Blaze.
+
+1. Verify AML's identity with her through a trusted channel before setting credentials.
+2. In a trusted admin environment, install dependencies with `npm --prefix functions install`.
+3. Provide Firebase Admin Application Default Credentials locally (keep the service-account file outside this repository), and set `AML_NEW_PASSWORD` in that environment only.
+4. Run `node functions/set_aml_password.cjs` from the repository root.
+5. The script checks that `profiles/<old UID>` identifies as AML and `usernames/aml` points to the exact old UID before updating Firebase Authentication. It refuses mismatched or already-migrated records.
+
+The script uses the existing login email convention `aml@study-race.app` and updates the existing Auth user; it does not create a replacement account. Never put the password, service-account JSON, or credentials in GitHub source, chat, or screenshots.
+
+This utility is not self-executing: the password change is complete only after a trusted operator runs it successfully and confirms the success output.
