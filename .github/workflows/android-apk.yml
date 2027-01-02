@@ -4,7 +4,7 @@ on:
   push:
     branches: [ main ]
 permissions:
-  contents: read
+  contents: write
 concurrency:
   group: study-race-android-${{ github.ref }}
   cancel-in-progress: true
@@ -190,3 +190,12 @@ jobs:
         with:
           name: STUDY-RACE-android-release
           path: build/app/outputs/flutter-apk/app-release.apk
+      - name: Publish APK download release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Latest STUDY-RACE APK
+          prerelease: true
+          make_latest: false
+          overwrite_files: true
+          files: build/app/outputs/flutter-apk/app-release.apk
