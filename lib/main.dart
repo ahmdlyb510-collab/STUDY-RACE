@@ -1767,7 +1767,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       await persist();
     })).toList()),
     const SizedBox(height: 12),
-    panel(child: Row(children: [Icon(Icons.stars_rounded, color: accent), const SizedBox(width: 10), Expanded(child: Text('رصيدك: $points نقطة', style: const TextStyle(fontWeight: FontWeight.bold)))])),
+    panel(child: Row(children: [Icon(Icons.stars_rounded, color: accent), const SizedBox(width: 10), Expanded(child: Text('رصيدك: $availablePoints نقطة', style: const TextStyle(fontWeight: FontWeight.bold)))])),
     const SizedBox(height: 10),
     panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [
