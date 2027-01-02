@@ -2464,46 +2464,73 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
       final bytes = base64Decode(d['data'] as String);
       child = GestureDetector(
         onTap: () => showDialog(context: context, builder: (_) => Dialog(
-          child: InteractiveViewer(child: Image.memory(bytes, fit: BoxFit.contain)),
+          backgroundColor: Colors.transparent,
+          child: InteractiveViewer(child: ClipRRect(
+            borderRadius: BorderRadius.circular(20),
+            child: Image.memory(bytes, fit: BoxFit.contain),
+          )),
         )),
-        child: ClipRRect(borderRadius: BorderRadius.circular(10),
-          child: Image.memory(bytes, width: 220, height: 190, fit: BoxFit.cover)),
+        child: ClipRRect(borderRadius: BorderRadius.circular(15),
+          child: Image.memory(bytes, width: 238, height: 190, fit: BoxFit.cover)),
       );
     } else if (type == 'voice' && d['data'] is String) {
       child = _VoiceMessage(data: d['data'] as String);
     } else if (type == 'video' && d['data'] is String) {
       child = _VideoMessage(data: d['data'] as String);
     } else {
-      child = Text(d['text']?.toString() ?? '', style: const TextStyle(fontSize: 15));
+      child = Text(d['text']?.toString() ?? '',
+        style: TextStyle(fontSize: 15, height: 1.45,
+          color: mine ? const Color(0xFF252044) : const Color(0xFF20263A)));
     }
+    final stamp = d['createdAt'];
+    final time = stamp is Timestamp
+        ? TimeOfDay.fromDateTime(stamp.toDate()).format(context) : '';
     return Align(
       alignment: mine ? Alignment.centerLeft : Alignment.centerRight,
-      child: Container(
-        constraints: const BoxConstraints(maxWidth: 270),
-        margin: const EdgeInsets.symmetric(vertical: 4),
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: mine ? const Color(0xFFEDE9FF) : Colors.white,
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          mainAxisSize: MainAxisSize.min,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 3),
+        child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end,
           children: [
-            child,
-            if (mine) Padding(
-              padding: const EdgeInsets.only(top: 4, right: 2),
-              child: Text(
-                d['deliveredAt'] != null ? '✓✓ وصلت' : '✓ تم الإرسال',
-                style: TextStyle(
-                  fontSize: 10,
-                  color: d['deliveredAt'] != null ? const Color(0xFF4386D8) : Colors.black54,
-                  fontWeight: FontWeight.w500,
-                ),
+            if (mine) const SizedBox(width: 30),
+            Flexible(child: Container(
+              constraints: const BoxConstraints(maxWidth: 290),
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 7),
+              decoration: BoxDecoration(
+                gradient: mine ? const LinearGradient(
+                  begin: Alignment.topLeft, end: Alignment.bottomRight,
+                  colors: [Color(0xFFE9E4FF), Color(0xFFF4F1FF)]) : null,
+                color: mine ? null : Colors.white,
+                borderRadius: BorderRadius.only(
+                  topLeft: const Radius.circular(19), topRight: const Radius.circular(19),
+                  bottomLeft: Radius.circular(mine ? 19 : 5),
+                  bottomRight: Radius.circular(mine ? 5 : 19)),
+                border: Border.all(color: mine
+                  ? const Color(0xFFE2DCFF) : const Color(0xFFEEF0F6)),
+                boxShadow: [BoxShadow(color: const Color(0xFF20264A).withOpacity(.045),
+                  blurRadius: 12, offset: const Offset(0, 4))],
               ),
-            ),
-          ],
-        ),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.end,
+                mainAxisSize: MainAxisSize.min, children: [
+                  child,
+                  const SizedBox(height: 5),
+                  Row(mainAxisSize: MainAxisSize.min, children: [
+                    if (time.isNotEmpty) Text(time, style: const TextStyle(
+                      fontSize: 10, color: Color(0xFF85899A))),
+                    if (mine) ...[
+                      const SizedBox(width: 5),
+                      Icon(Icons.done_all_rounded, size: 14,
+                        color: d['deliveredAt'] != null
+                          ? const Color(0xFF3289E8) : const Color(0xFF9295A6)),
+                      Text(d['deliveredAt'] != null ? 'وصلت' : 'تم الإرسال',
+                        style: TextStyle(fontSize: 10,
+                          color: d['deliveredAt'] != null
+                            ? const Color(0xFF3289E8) : const Color(0xFF85899A))),
+                    ],
+                  ]),
+                ]),
+            )),
+            if (!mine) const SizedBox(width: 30),
+          ]),
       ),
     );
   }
@@ -2517,57 +2544,118 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(widget.title)),
+    backgroundColor: const Color(0xFFF4F5FB),
+    appBar: AppBar(
+      backgroundColor: Colors.white, surfaceTintColor: Colors.white,
+      elevation: 0, titleSpacing: 0,
+      title: Row(children: [
+        CircleAvatar(radius: 20, backgroundColor: const Color(0xFFEDE9FF),
+          child: Text(widget.title.trim().isEmpty ? '?' : widget.title.trim()[0],
+            style: const TextStyle(color: violet, fontWeight: FontWeight.w800))),
+        const SizedBox(width: 11),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: ink)),
+          const Text('محادثة STUDY RACE',
+            style: TextStyle(fontSize: 11, color: Color(0xFF9295A6))),
+        ])),
+      ]),
+      actions: [
+        IconButton(tooltip: 'معلومات المحادثة', onPressed: () {
+          showDialog(context: context, builder: (ctx) => AlertDialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+            title: const Text('محادثة STUDY RACE'),
+            content: Text('أنت تتحدث الآن مع ' + widget.title + '.'),
+            actions: [TextButton(onPressed: () => Navigator.pop(ctx),
+              child: const Text('حسنًا'))],
+          ));
+        }, icon: const Icon(Icons.info_outline_rounded, color: violet)),
+      ],
+    ),
     body: Column(children: [
       Expanded(child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: msgs.orderBy('createdAt').snapshots(),
         builder: (context, s) {
           if (s.hasError) return Center(child: Text(
-            'تعذر تحميل الرسائل: \${(s.error as FirebaseException?)?.code ?? s.error}',
+            'تعذر تحميل الرسائل: ' + ((s.error is FirebaseException)
+              ? (s.error as FirebaseException).code : s.error.toString()),
             textAlign: TextAlign.center));
           if (!s.hasData) return const Center(child: CircularProgressIndicator());
           final docs = s.data!.docs;
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (mounted) _markIncomingDelivered(docs);
           });
-          return ListView(
-            padding: const EdgeInsets.all(12),
+          if (docs.isEmpty) return Center(child: Padding(
+            padding: const EdgeInsets.all(28),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Container(width: 76, height: 76,
+                decoration: const BoxDecoration(color: Color(0xFFECE8FF), shape: BoxShape.circle),
+                child: const Icon(Icons.forum_rounded, size: 36, color: violet)),
+              const SizedBox(height: 14),
+              const Text('ابدأ المحادثة 👋',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: ink)),
+              const SizedBox(height: 5),
+              const Text('أرسل أول رسالة وابدأ الكلام.',
+                style: TextStyle(color: Color(0xFF85899A))),
+            ]),
+          ));
+          return ListView(padding: const EdgeInsets.fromLTRB(12, 14, 12, 18),
             children: docs.map((m) {
               final d = m.data();
               final mine = d['senderUid'] == FirebaseAuth.instance.currentUser!.uid;
               return _message(d, mine);
-            }).toList(),
-          );
+            }).toList());
         },
       )),
-      SafeArea(child: Padding(
-        padding: const EdgeInsets.all(8),
+      SafeArea(top: false, child: Container(
+        padding: const EdgeInsets.fromLTRB(7, 9, 7, 7),
+        decoration: BoxDecoration(color: Colors.white,
+          border: const Border(top: BorderSide(color: Color(0xFFE9EBF3))),
+          boxShadow: [BoxShadow(color: Colors.black.withOpacity(.035),
+            blurRadius: 14, offset: const Offset(0, -4))]),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          if (busy) const LinearProgressIndicator(minHeight: 2),
+          if (busy) const Padding(padding: EdgeInsets.only(bottom: 7),
+            child: LinearProgressIndicator(minHeight: 2)),
           Row(children: [
-            IconButton(tooltip: 'إرسال صورة', onPressed: busy ? null : _pickImage,
-              icon: const Icon(Icons.image_outlined, color: violet)),
-            IconButton(tooltip: 'إرسال فيديو قصير', onPressed: busy ? null : _pickVideo,
-              icon: const Icon(Icons.video_library_outlined, color: violet)),
-            IconButton(tooltip: recording ? 'إيقاف وإرسال الفويس' : 'تسجيل فويس',
-              onPressed: busy ? null : _toggleRecording,
-              icon: Icon(recording ? Icons.stop_circle : Icons.mic_none,
-                color: recording ? Colors.red : violet)),
-            Expanded(child: TextField(
-              controller: input, minLines: 1, maxLines: 4,
-              decoration: const InputDecoration(hintText: 'اكتب رسالة...', border: OutlineInputBorder()),
+            _chatAction(Icons.image_rounded, 'صورة', busy ? null : _pickImage),
+            _chatAction(Icons.videocam_rounded, 'فيديو', busy ? null : _pickVideo),
+            _chatAction(recording ? Icons.stop_circle_rounded : Icons.mic_rounded,
+              recording ? 'إيقاف' : 'صوت', busy ? null : _toggleRecording, active: recording),
+            Expanded(child: Container(
+              decoration: BoxDecoration(color: const Color(0xFFF4F5FA),
+                borderRadius: BorderRadius.circular(25),
+                border: Border.all(color: const Color(0xFFE9EAF2))),
+              child: TextField(controller: input, minLines: 1, maxLines: 4,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: const InputDecoration(hintText: 'اكتب رسالة...',
+                  hintStyle: TextStyle(color: Color(0xFF9A9DAB), fontSize: 14),
+                  contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+                  border: InputBorder.none)),
             )),
-            IconButton(onPressed: busy ? null : send,
-              icon: const Icon(Icons.send, color: violet)),
+            const SizedBox(width: 7),
+            Material(color: violet, shape: const CircleBorder(),
+              child: InkWell(customBorder: const CircleBorder(), onTap: busy ? null : send,
+                child: const SizedBox(width: 44, height: 44,
+                  child: Icon(Icons.send_rounded, color: Colors.white, size: 20)))),
           ]),
-          if (recording) const Padding(
-            padding: EdgeInsets.only(top: 5),
-            child: Text('جارٍ تسجيل الفويس… اضغط زر الإيقاف لإرساله.',
-              style: TextStyle(color: Colors.red, fontSize: 12)),
-          ),
+          if (recording) const Padding(padding: EdgeInsets.only(top: 7),
+            child: Text('جارٍ تسجيل الرسالة الصوتية… اضغط إيقاف لإرسالها.',
+              style: TextStyle(color: Colors.red, fontSize: 12))),
         ]),
       )),
     ]),
+  );
+
+  Widget _chatAction(IconData icon, String label, VoidCallback? onTap,
+      {bool active = false}) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 2),
+    child: InkWell(borderRadius: BorderRadius.circular(13), onTap: onTap,
+      child: SizedBox(width: 39, height: 47,
+        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+          Icon(icon, size: 20, color: active ? Colors.red : violet),
+          Text(label, style: TextStyle(fontSize: 9,
+            color: active ? Colors.red : const Color(0xFF777B8D))),
+        ]))),
   );
 }
 
