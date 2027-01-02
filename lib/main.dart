@@ -293,7 +293,8 @@ class _AuthGateState extends State<AuthGate> {
               const SizedBox(height: 8),
               TextField(controller: usernameController, maxLength: 18,
                 textDirection: TextDirection.ltr, textCapitalization: TextCapitalization.none,
-                autocorrect: false, onChanged: (_) { if (mounted) setState(() {}); },
+                autocorrect: false, enableSuggestions: false,
+                keyboardType: TextInputType.text, textInputAction: TextInputAction.done,
                 decoration: fieldDecoration('USERNAME', Icons.alternate_email)),
               const SizedBox(height: 12),
               SizedBox(width: double.infinity, height: 52, child: FilledButton.icon(
@@ -697,6 +698,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       await claimUsername();
       await ensureSchoolGrade();
       startCloudProfileSync();
+      // Legacy anonymous accounts must be upgraded on this same signed-in device.
+      if (FirebaseAuth.instance.currentUser?.isAnonymous == true && mounted) {
+        await addPasswordToCurrentAccount();
+      }
     }
   }
 
@@ -1024,9 +1029,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final pass = TextEditingController();
     final confirm = TextEditingController();
     final password = await showDialog<String>(context: context, builder: (ctx) => AlertDialog(
-      title: const Text('حماية حسابك بكلمة مرور'),
+      title: const Text('تفعيل حسابك القديم'),
       content: Column(mainAxisSize: MainAxisSize.min, children: [
-        const Text('سيظل حسابك ووقتك ونقاطك كما هي. اختر كلمة مرور لتسجيل الدخول لاحقًا باسم المستخدم نفسه.'),
+        Text('أهلًا $username! هذا حسابك القديم. أضف كلمة مرور الآن لتسجيل الدخول لاحقًا باستخدام اسم المستخدم فقط. سيظل وقتك ونقاطك وترتيبك كما هي.'),
         const SizedBox(height: 12),
         TextField(controller: pass, obscureText: true, decoration: const InputDecoration(labelText: 'كلمة المرور')),
         TextField(controller: confirm, obscureText: true, decoration: const InputDecoration(labelText: 'تأكيد كلمة المرور')),
@@ -1047,7 +1052,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     try {
       final credential = EmailAuthProvider.credential(email: '${username.toLowerCase()}@study-race.app', password: password);
       await user.linkWithCredential(credential);
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تمت إضافة كلمة المرور لحسابك بنجاح. بياناتك ونتائجك محفوظة.')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم تفعيل حسابك القديم بنجاح. يمكنك الآن تسجيل الدخول باليوزر وكلمة المرور، وبياناتك محفوظة.')));
       if (mounted) setState(() {});
     } on FirebaseAuthException catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.code == 'credential-already-in-use' ? 'كلمة المرور أو اسم المستخدم مرتبط بحساب آخر.' : 'تعذر إضافة كلمة المرور: ${e.message ?? e.code}')));
