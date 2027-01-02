@@ -2320,6 +2320,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
   final picker = ImagePicker();
   final recorder = AudioRecorder();
   bool busy = false, recording = false;
+  final Set<String> _deliveryWritesInFlight = <String>{};
   static const int maxAttachmentBytes = 620 * 1024;
   CollectionReference<Map<String, dynamic>> get msgs =>
       FirebaseFirestore.instance.collection('conversations').doc(widget.id).collection('messages');
@@ -2443,6 +2444,19 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
     }
   }
 
+  void _markIncomingDelivered(List<QueryDocumentSnapshot<Map<String, dynamic>>> docs) {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return;
+    for (final doc in docs) {
+      final data = doc.data();
+      if (data['senderUid'] == uid || data['deliveredAt'] != null ||
+          !_deliveryWritesInFlight.add(doc.id)) continue;
+      doc.reference.update({'deliveredAt': FieldValue.serverTimestamp()}).catchError((_) {
+        _deliveryWritesInFlight.remove(doc.id);
+      });
+    }
+  }
+
   Widget _message(Map<String, dynamic> d, bool mine) {
     final type = d['type'] as String? ?? 'text';
     Widget child;
@@ -2472,7 +2486,24 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
           color: mine ? const Color(0xFFEDE9FF) : Colors.white,
           borderRadius: BorderRadius.circular(14),
         ),
-        child: child,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            child,
+            if (mine) Padding(
+              padding: const EdgeInsets.only(top: 4, right: 2),
+              child: Text(
+                d['deliveredAt'] != null ? '✓✓ وصلت' : '✓ تم الإرسال',
+                style: TextStyle(
+                  fontSize: 10,
+                  color: d['deliveredAt'] != null ? const Color(0xFF4386D8) : Colors.black54,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -2495,9 +2526,13 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
             'تعذر تحميل الرسائل: \${(s.error as FirebaseException?)?.code ?? s.error}',
             textAlign: TextAlign.center));
           if (!s.hasData) return const Center(child: CircularProgressIndicator());
+          final docs = s.data!.docs;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _markIncomingDelivered(docs);
+          });
           return ListView(
             padding: const EdgeInsets.all(12),
-            children: s.data!.docs.map((m) {
+            children: docs.map((m) {
               final d = m.data();
               final mine = d['senderUid'] == FirebaseAuth.instance.currentUser!.uid;
               return _message(d, mine);
