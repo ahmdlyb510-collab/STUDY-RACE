@@ -17,7 +17,7 @@ import 'package:timezone/data/latest.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 import 'package:image_picker/image_picker.dart';
 
-const String chatPushWorkerUrl = 'SET_CLOUDFLARE_WORKER_URL_HERE';
+const String chatPushWorkerUrl = 'https://study-race-chat-push.ahmdlyb510.workers.dev';
 final FirebaseMessaging chatMessaging = FirebaseMessaging.instance;
 
 Future<void> initializeChatPush() async {
@@ -61,7 +61,7 @@ Future<void> registerChatPushToken() async {
 }
 
 Future<void> sendChatPush(String conversationId, String body) async {
-  if (chatPushWorkerUrl == 'SET_CLOUDFLARE_WORKER_URL_HERE') return;
+  if (chatPushWorkerUrl == 'https://study-race-chat-push.ahmdlyb510.workers.dev') return;
   final user = FirebaseAuth.instance.currentUser;
   if (user == null) return;
   final idToken = await user.getIdToken();
