@@ -2075,25 +2075,20 @@ class _ChatHomePageState extends State<ChatHomePage> {
     final ref = FirebaseFirestore.instance.collection('conversations').doc(ids.join('_'));
     try {
       final old = await ref.get();
-      if (old.exists) {
-        final status = old.data()?['status'] ?? 'pending';
-        if (!mounted) return;
-        if (status == 'accepted') {
-          Navigator.push(context, MaterialPageRoute(builder: (_) => ChatThreadPage(id: ref.id, title: name)));
-        } else {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(status == 'rejected' ? 'طلب المراسلة السابق مرفوض.' : 'طلب المراسلة موجود بالفعل.')));
-        }
-        return;
+      if (!old.exists) {
+        await ref.set({
+          'members': ids, 'status': 'accepted', 'fromUid': me.uid, 'toUid': uid,
+          'fromName': me.displayName ?? 'مستخدم', 'toName': name,
+          'createdAt': FieldValue.serverTimestamp(), 'acceptedAt': FieldValue.serverTimestamp(),
+          'lastMessage': '', 'lastAt': FieldValue.serverTimestamp(),
+        });
+      } else if ((old.data()?['status'] ?? 'pending') != 'accepted') {
+        await ref.update({'status': 'accepted', 'acceptedAt': FieldValue.serverTimestamp()});
       }
-      await ref.set({
-        'members': ids, 'status': 'pending', 'fromUid': me.uid, 'toUid': uid,
-        'fromName': me.displayName ?? 'مستخدم', 'toName': name,
-        'createdAt': FieldValue.serverTimestamp(), 'lastMessage': 'طلب مراسلة',
-        'lastAt': FieldValue.serverTimestamp(),
-      });
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تم إرسال طلب مراسلة إلى $name.')));
+      if (!mounted) return;
+      Navigator.push(context, MaterialPageRoute(builder: (_) => ChatThreadPage(id: ref.id, title: name)));
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذر إرسال الطلب: $e')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذر فتح المحادثة: ${(e is FirebaseException) ? e.code : e}')));
     }
   }
 
@@ -2157,23 +2152,21 @@ class _ChatHomePageState extends State<ChatHomePage> {
         stream: FirebaseFirestore.instance.collection('conversations').where('members', arrayContains: me.uid).snapshots(),
         builder: (context, snapshot) {
           if (!snapshot.hasData || snapshot.data!.docs.isEmpty) return const SizedBox.shrink();
+          final docs = snapshot.data!.docs.where((doc) => doc.data()['status'] == 'accepted').toList();
+          if (docs.isEmpty) return const SizedBox.shrink();
           return Container(
             width: double.infinity, padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
             decoration: const BoxDecoration(color: Colors.white, border: Border(top: BorderSide(color: Color(0xFFE8E8F0)))),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('المحادثات والطلبات', style: TextStyle(fontWeight: FontWeight.bold)),
-              ...snapshot.data!.docs.map((doc) {
-                final d = doc.data(); final incoming = d['toUid'] == me.uid;
-                final status = d['status'] ?? 'pending';
-                final title = (incoming ? d['fromName'] : d['toName'])?.toString() ?? 'مستخدم';
+              const Text('محادثاتك', style: TextStyle(fontWeight: FontWeight.bold)),
+              ...docs.map((doc) {
+                final d = doc.data();
+                final title = (d['fromUid'] == me.uid ? d['toName'] : d['fromName'])?.toString() ?? 'مستخدم';
                 return ListTile(
                   dense: true, contentPadding: EdgeInsets.zero, title: Text(title),
-                  subtitle: Text(status == 'pending' ? (incoming ? 'طلب مراسلة — قبول أو رفض' : 'بانتظار القبول') : status == 'accepted' ? (d['lastMessage'] ?? 'محادثة مفتوحة').toString() : 'تم رفض الطلب'),
-                  trailing: status == 'pending' && incoming ? Row(mainAxisSize: MainAxisSize.min, children: [
-                    TextButton(onPressed: () => doc.reference.update({'status': 'rejected'}), child: const Text('رفض')),
-                    TextButton(onPressed: () => doc.reference.update({'status': 'accepted', 'acceptedAt': FieldValue.serverTimestamp()}), child: const Text('قبول')),
-                  ]) : const Icon(Icons.chevron_left),
-                  onTap: status == 'accepted' ? () => Navigator.push(context, MaterialPageRoute(builder: (_) => ChatThreadPage(id: doc.id, title: title))) : null,
+                  subtitle: Text((d['lastMessage'] ?? 'ابدأ المحادثة').toString()),
+                  trailing: const Icon(Icons.chevron_left),
+                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ChatThreadPage(id: doc.id, title: title))),
                 );
               }),
             ]),
