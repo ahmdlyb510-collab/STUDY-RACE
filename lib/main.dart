@@ -361,6 +361,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   int customBreakSeconds = 600;
   int? previousRank;
   bool cloudErrorShown = false;
+  bool profileReady = false;
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? profileSyncSubscription;
   final AudioPlayer audioPlayer = AudioPlayer();
   final modes = ['25 + 5', '30 + 5', '50 + 10', '90 + 15', 'مخصص'];
@@ -917,7 +918,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     // Keep rewards, purchases, theme and recent session history with the
     // authenticated profile so they survive reinstalling or changing devices.
     final user = FirebaseAuth.instance.currentUser;
-    if (user != null) {
+    if (user != null && profileReady) {
       try {
         await FirebaseFirestore.instance.collection('profiles').doc(user.uid).set({
           'uid': user.uid,
@@ -1044,6 +1045,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       displayName = (data['displayName'] as String?) ?? user.displayName ?? username;
       schoolGrade = (data['schoolGrade'] as String?) ?? '';
       profilePhotoUrl = (data['photoUrl'] as String?) ?? user.photoURL;
+      profileReady = true;
       if (mounted) setState(() {});
       return;
     }
@@ -1094,7 +1096,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       }
     }
     controller.dispose();
-    if (chosen != null && mounted) setState(() => username = chosen!);
+    if (chosen != null) {
+      username = chosen!;
+      profileReady = true;
+      if (mounted) setState(() {});
+    }
   }
 
   Future<void> saveCloudSession(int seconds) async {
