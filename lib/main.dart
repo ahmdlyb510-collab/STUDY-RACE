@@ -362,6 +362,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   int? previousRank;
   bool cloudErrorShown = false;
   bool profileReady = false;
+  bool completingFocus = false;
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? profileSyncSubscription;
   final AudioPlayer audioPlayer = AudioPlayer();
   final modes = ['25 + 5', '30 + 5', '50 + 10', '90 + 15', 'مخصص'];
@@ -795,7 +796,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     startedAt = p.getInt('startedAt');
     running = p.getBool('running') ?? false;
     soundOn = p.getBool('soundOn') ?? true;
-    if (running && startedAt != null) ticker = Timer.periodic(const Duration(seconds: 1), (_) { if (mounted) setState(() {}); });
+    if (running && startedAt != null) {
+      ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (!mounted) return;
+        setState(() {});
+        checkFocusCompletion();
+      });
+      checkFocusCompletion();
+    }
     if (mounted) setState(() {});
     if (FirebaseAuth.instance.currentUser != null) {
       await claimUsername();
@@ -1296,22 +1304,32 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     setState(() { mode = 'مخصص'; customFocusSeconds = values[0]; customBreakSeconds = values[1]; target = values[0]; });
     await persist();
   }
+  void checkFocusCompletion() {
+    if (!running || target == null || elapsed < target! || completingFocus) return;
+    completeFocus();
+  }
   Future<void> completeFocus() async {
-    await pause();
-    playEffect('complete');
-    if (!mounted) return;
-    setState(() => baseSeconds = 0);
-    await persist();
-    final parts = mode.split(' + ');
-    final rest = mode == 'مخصص' ? (customBreakSeconds >= 3600 ? '${(customBreakSeconds / 3600).toStringAsFixed(1)} ساعة' : customBreakSeconds >= 60 ? '${(customBreakSeconds / 60).round()} دقيقة' : '${customBreakSeconds} ثانية') : parts.length == 2 ? '${parts[1]} دقائق' : '5 دقائق';
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('أحسنت! اكتملت الجلسة 🎉'),
-        content: Text('أنهيت وقت التركيز. خذ استراحة لمدة $rest ثم ابدأ جلسة جديدة.'),
-        actions: [FilledButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('تمام'))],
-      ),
-    );
+    if (completingFocus) return;
+    completingFocus = true;
+    try {
+      await pause();
+      playEffect('complete');
+      if (!mounted) return;
+      setState(() => baseSeconds = 0);
+      await persist();
+      final parts = mode.split(' + ');
+      final rest = mode == 'مخصص' ? (customBreakSeconds >= 3600 ? '${(customBreakSeconds / 3600).toStringAsFixed(1)} ساعة' : customBreakSeconds >= 60 ? '${(customBreakSeconds / 60).round()} دقيقة' : '${customBreakSeconds} ثانية') : parts.length == 2 ? '${parts[1]} دقائق' : '5 دقائق';
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('أحسنت! اكتملت الجلسة 🎉'),
+          content: Text('أنهيت وقت التركيز. خذ استراحة لمدة $rest ثم ابدأ جلسة جديدة.'),
+          actions: [FilledButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('تمام'))],
+        ),
+      );
+    } finally {
+      completingFocus = false;
+    }
   }
   void start() {
     if (running) return;
@@ -1321,7 +1339,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     ticker = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
       setState(() {});
-      if (target != null && elapsed >= target!) completeFocus();
+      checkFocusCompletion();
     });
     persist();
   }
@@ -1945,7 +1963,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   ]);
   }
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) { if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive) persist(); }
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive) {
+      persist();
+    } else if (state == AppLifecycleState.resumed) {
+      checkFocusCompletion();
+      if (mounted) setState(() {});
+    }
+  }
   @override
   void dispose() { profileSyncSubscription?.cancel(); ticker?.cancel(); WidgetsBinding.instance.removeObserver(this); audioPlayer.dispose(); super.dispose(); }
   @override
