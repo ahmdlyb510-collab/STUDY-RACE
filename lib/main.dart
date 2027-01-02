@@ -2375,8 +2375,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       ornaments.add(Positioned(right: 0, top: size * .38, child: Icon(Icons.star_rounded, size: ornamentSize, color: secondary)));
     } else if (id == 'ice') {
       ornaments.add(Positioned(top: 0, child: Icon(Icons.ac_unit_rounded, size: ornamentSize + 5, color: primary)));
-      ornaments.add(Positioned(left: 0, top: size * .40, child: Icon(Icons.snowflake, size: ornamentSize, color: secondary)));
-      ornaments.add(Positioned(right: 0, top: size * .40, child: Icon(Icons.snowflake, size: ornamentSize, color: secondary)));
+      ornaments.add(Positioned(left: 0, top: size * .40, child: Icon(Icons.ac_unit_rounded, size: ornamentSize, color: secondary)));
+      ornaments.add(Positioned(right: 0, top: size * .40, child: Icon(Icons.ac_unit_rounded, size: ornamentSize, color: secondary)));
     } else if (id == 'lightning') {
       ornaments.add(Positioned(top: 0, child: Icon(Icons.bolt_rounded, size: ornamentSize + 8, color: primary)));
       ornaments.add(Positioned(left: 0, top: size * .40, child: Icon(Icons.flash_on_rounded, size: ornamentSize, color: secondary)));
