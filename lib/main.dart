@@ -11,6 +11,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:http/http.dart' as http;
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_storage/firebase_storage.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -95,6 +96,53 @@ Future<void> main() async {
   runApp(const StudyRaceApp());
 }
 const ink = Color(0xFF10182B), violet = Color(0xFF7257F5), mint = Color(0xFF35D6B0);
+
+
+const Map<String, List<int>> profileFramePalettes = {
+  'none': [0xFFB8C0CC, 0xFF7C8798],
+  'gold': [0xFFFFE082, 0xFFFFA000, 0xFFFFD54F],
+  'violet': [0xFFE1BEE7, 0xFF7E57C2, 0xFF4527A0],
+  'mint': [0xFFB2DFDB, 0xFF00897B, 0xFF80CBC4],
+  'fire': [0xFFFFCC80, 0xFFE64A19, 0xFF8E2400],
+  'founder': [0xFFFFF59D, 0xFFFFB300, 0xFF8D5A00],
+  'bat': [0xFF90A4AE, 0xFF263238, 0xFF000000],
+  'strawberry': [0xFFFFCDD2, 0xFFE53935, 0xFF880E4F],
+  'watermelon': [0xFFDCEDC8, 0xFF43A047, 0xFF00897B],
+  'orange': [0xFFFFE0B2, 0xFFFB8C00, 0xFFE65100],
+  'cherry': [0xFFF8BBD0, 0xFFC2185B, 0xFF880E4F],
+  'forest': [0xFFC8E6C9, 0xFF388E3C, 0xFF1B5E20],
+  'flower': [0xFFFCE4EC, 0xFFEC407A, 0xFFAD1457],
+  'galaxy': [0xFFD1C4E9, 0xFF673AB7, 0xFF1A237E],
+  'ice': [0xFFE1F5FE, 0xFF29B6F6, 0xFF01579B],
+  'lightning': [0xFFFFF9C4, 0xFFFFB300, 0xFFEF6C00],
+  'cosmic': [0xFFB2EBF2, 0xFF00ACC1, 0xFF4527A0],
+  'ocean': [0xFFB3E5FC, 0xFF0288D1, 0xFF01579B],
+  'sunset': [0xFFFFCCBC, 0xFFFF7043, 0xFFAD1457],
+  'aurora': [0xFFB2DFDB, 0xFF26A69A, 0xFF512DA8],
+  'royal': [0xFFEDE7F6, 0xFF5E35B1, 0xFFFFD54F],
+  'carbon': [0xFFB0BEC5, 0xFF455A64, 0xFF102027],
+  'sapphire': [0xFFBBDEFB, 0xFF2962FF, 0xFF0D47A1],
+  'emerald': [0xFFC8E6C9, 0xFF00A86B, 0xFF004D40],
+  'rose': [0xFFF8BBD0, 0xFFD81B60, 0xFF6A1B4D],
+};
+
+Widget profileFrameWidget(String id, double radius, Widget child) {
+  final colors = (profileFramePalettes[id] ?? profileFramePalettes['none']!)
+      .map((value) => Color(value)).toList();
+  final size = radius * 2 + 16;
+  return SizedBox(width: size, height: size, child: Stack(alignment: Alignment.center, children: [
+    Container(width: size, height: size, decoration: BoxDecoration(
+      shape: BoxShape.circle,
+      gradient: SweepGradient(colors: [...colors, colors.first]),
+      boxShadow: [BoxShadow(color: colors.last.withOpacity(.28), blurRadius: radius < 28 ? 7 : 13, spreadRadius: 1)],
+    )),
+    Container(width: radius * 2 + 8, height: radius * 2 + 8, padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(shape: BoxShape.circle,
+        gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: colors),
+        border: Border.all(color: Colors.white.withOpacity(.92), width: 1.2)),
+      child: ClipOval(child: child)),
+  ]));
+}
 
 ImageProvider<Object>? profileImageProvider(String? value) {
   if (value == null || value.isEmpty) return null;
@@ -2058,7 +2106,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                         side: BorderSide(color: gold ? const Color(0xFFE6B82E) : Colors.transparent, width: gold ? 2 : 0),
                       ),
                       child: Padding(padding: const EdgeInsets.all(14), child: Row(children: [
-                    CircleAvatar(radius: 25, backgroundColor: gold ? const Color(0xFFFFD75E) : const Color(0xFFEDE9FF), backgroundImage: profileImageProvider(photo), child: photo == null || photo.isEmpty ? Icon(Icons.person, color: gold ? const Color(0xFF8A5A00) : violet) : null),
+                    profileFrameWidget(profileData['selectedFrame'] as String? ?? 'none', 25, CircleAvatar(radius: 25, backgroundColor: gold ? const Color(0xFFFFD75E) : const Color(0xFFEDE9FF), backgroundImage: profileImageProvider(photo), child: photo == null || photo.isEmpty ? Icon(Icons.person, color: gold ? const Color(0xFF8A5A00) : violet) : null)),
                     const SizedBox(width: 10),
                     SizedBox(width: 34, child: Text(medal, style: TextStyle(fontSize: gold ? 24 : 20, fontWeight: FontWeight.bold, color: gold ? const Color(0xFF9A6800) : ink))),
                     Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -2333,28 +2381,39 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   static const profileFramePrices = <String, int>{
-    'bat': 90, 'strawberry': 55, 'watermelon': 55, 'orange': 55,
-    'cherry': 65, 'forest': 75, 'flower': 75, 'galaxy': 110,
-    'ice': 85, 'lightning': 95, 'cosmic': 130,
+    'gold': 35, 'violet': 50, 'mint': 65, 'fire': 80,
+    'strawberry': 90, 'watermelon': 95, 'orange': 100, 'cherry': 110,
+    'forest': 125, 'flower': 135, 'ice': 150, 'bat': 165,
+    'lightning': 185, 'galaxy': 220, 'cosmic': 260, 'ocean': 300,
+    'sunset': 340, 'aurora': 390, 'carbon': 440, 'rose': 490,
+    'sapphire': 560, 'emerald': 640, 'royal': 750, 'founder': 1500,
   };
   static const profileFrames = <String, Map<String, dynamic>>{
     'none': {'name': 'بدون إطار', 'colors': <int>[]},
-    'gold': {'name': 'الإطار الذهبي', 'colors': <int>[0xFFFFD54F, 0xFFFF8F00]},
-    'violet': {'name': 'إطار ملكي', 'colors': <int>[0xFFB388FF, 0xFF651FFF]},
-    'mint': {'name': 'إطار النخبة', 'colors': <int>[0xFF80CBC4, 0xFF00897B]},
-    'fire': {'name': 'إطار اللهب', 'colors': <int>[0xFFFF8A65, 0xFFD84315]},
-    'founder': {'name': '👑 إطار مؤسس STUDY-RACE', 'colors': <int>[0xFFFFF176, 0xFFFFB300, 0xFF8D5A00]},
-    'bat': {'name': '🦇 فارس الظلال', 'colors': <int>[0xFF263238, 0xFF000000]},
-    'strawberry': {'name': '🍓 فراولة', 'colors': <int>[0xFFFF8A80, 0xFFD50000]},
-    'watermelon': {'name': '🍉 بطيخ', 'colors': <int>[0xFFB2FF59, 0xFF00897B]},
-    'orange': {'name': '🍊 برتقال', 'colors': <int>[0xFFFFCC80, 0xFFEF6C00]},
-    'cherry': {'name': '🍒 كرز', 'colors': <int>[0xFFFF5252, 0xFF880E4F]},
-    'forest': {'name': '🌲 الغابة الساحرة', 'colors': <int>[0xFFA5D6A7, 0xFF1B5E20]},
-    'flower': {'name': '🌸 حديقة الزهور', 'colors': <int>[0xFFF8BBD0, 0xFFAD1457]},
-    'galaxy': {'name': '🌌 مجرة النجوم', 'colors': <int>[0xFF7E57C2, 0xFF1A237E]},
-    'ice': {'name': '❄️ مملكة الجليد', 'colors': <int>[0xFFB3E5FC, 0xFF0277BD]},
-    'lightning': {'name': '⚡ البرق', 'colors': <int>[0xFFFFF176, 0xFFFF6F00]},
-    'cosmic': {'name': '🚀 الفضاء الكوني', 'colors': <int>[0xFF80DEEA, 0xFF4527A0]},
+    'gold': {'name': 'ذهبي كلاسيكي', 'colors': <int>[0xFFFFD54F, 0xFFFF8F00]},
+    'violet': {'name': 'ملكي بنفسجي', 'colors': <int>[0xFFB388FF, 0xFF651FFF]},
+    'mint': {'name': 'نعناع هادئ', 'colors': <int>[0xFF80CBC4, 0xFF00897B]},
+    'fire': {'name': 'وهج ناري', 'colors': <int>[0xFFFF8A65, 0xFFD84315]},
+    'founder': {'name': 'إصدار المؤسس', 'colors': <int>[0xFFFFF176, 0xFFFFB300, 0xFF8D5A00]},
+    'bat': {'name': 'ليل داكن', 'colors': <int>[0xFF263238, 0xFF000000]},
+    'strawberry': {'name': 'وردي ناعم', 'colors': <int>[0xFFFF8A80, 0xFFD50000]},
+    'watermelon': {'name': 'أخضر استوائي', 'colors': <int>[0xFFB2FF59, 0xFF00897B]},
+    'orange': {'name': 'شروق برتقالي', 'colors': <int>[0xFFFFCC80, 0xFFEF6C00]},
+    'cherry': {'name': 'كرزي', 'colors': <int>[0xFFFF5252, 0xFF880E4F]},
+    'forest': {'name': 'غابة زمردية', 'colors': <int>[0xFFA5D6A7, 0xFF1B5E20]},
+    'flower': {'name': 'حديقة وردية', 'colors': <int>[0xFFF8BBD0, 0xFFAD1457]},
+    'galaxy': {'name': 'مجرة بنفسجية', 'colors': <int>[0xFF7E57C2, 0xFF1A237E]},
+    'ice': {'name': 'جليد أزرق', 'colors': <int>[0xFFB3E5FC, 0xFF0277BD]},
+    'lightning': {'name': 'وميض ذهبي', 'colors': <int>[0xFFFFF176, 0xFFFF6F00]},
+    'cosmic': {'name': 'فضاء كوني', 'colors': <int>[0xFF80DEEA, 0xFF4527A0]},
+    'ocean': {'name': 'أعماق المحيط', 'colors': <int>[0xFFB3E5FC, 0xFF0288D1, 0xFF01579B]},
+    'sunset': {'name': 'غروب دافئ', 'colors': <int>[0xFFFFCCBC, 0xFFFF7043, 0xFFAD1457]},
+    'aurora': {'name': 'الشفق القطبي', 'colors': <int>[0xFFB2DFDB, 0xFF26A69A, 0xFF512DA8]},
+    'royal': {'name': 'تاج ملكي', 'colors': <int>[0xFFEDE7F6, 0xFF5E35B1, 0xFFFFD54F]},
+    'carbon': {'name': 'كربون فاخر', 'colors': <int>[0xFFB0BEC5, 0xFF455A64, 0xFF102027]},
+    'sapphire': {'name': 'ياقوت أزرق', 'colors': <int>[0xFFBBDEFB, 0xFF2962FF, 0xFF0D47A1]},
+    'emerald': {'name': 'زمرد أخضر', 'colors': <int>[0xFFC8E6C9, 0xFF00A86B, 0xFF004D40]},
+    'rose': {'name': 'وردة ملكية', 'colors': <int>[0xFFF8BBD0, 0xFFD81B60, 0xFF6A1B4D]},
   };
 
   Future<void> buyProfileFrame(String id) async {
@@ -2404,72 +2463,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
   }
 
-  Widget _frameArtwork(String id, double radius, Widget child) {
-    final colors = (profileFrames[id]?['colors'] as List<int>?) ?? <int>[];
-    final primary = colors.isEmpty ? Colors.black26 : Color(colors.first);
-    final secondary = colors.length > 1 ? Color(colors.last) : primary;
-    final size = radius * 2 + 30;
-    final ornamentSize = radius < 28 ? 12.0 : 19.0;
-    final ornaments = <Widget>[];
-    if (id == 'gold') {
-      ornaments.add(Positioned(top: 0, child: Icon(Icons.workspace_premium_rounded, size: ornamentSize + 4, color: primary)));
-      ornaments.add(Positioned(left: 1, top: size * .40, child: Icon(Icons.star_rounded, size: ornamentSize, color: secondary)));
-      ornaments.add(Positioned(right: 1, top: size * .40, child: Icon(Icons.star_rounded, size: ornamentSize, color: secondary)));
-    } else if (id == 'violet') {
-      ornaments.add(Positioned(top: 1, left: size * .20, child: Icon(Icons.diamond_rounded, size: ornamentSize, color: primary)));
-      ornaments.add(Positioned(top: 1, right: size * .20, child: Icon(Icons.diamond_rounded, size: ornamentSize, color: primary)));
-      ornaments.add(Positioned(bottom: 1, child: Icon(Icons.auto_awesome_rounded, size: ornamentSize, color: secondary)));
-    } else if (id == 'mint') {
-      ornaments.add(Positioned(left: 0, top: size * .30, child: Icon(Icons.eco_rounded, size: ornamentSize + 2, color: primary)));
-      ornaments.add(Positioned(right: 0, top: size * .30, child: Transform.flip(flipX: true, child: Icon(Icons.eco_rounded, size: ornamentSize + 2, color: secondary))));
-      ornaments.add(Positioned(top: 1, child: Icon(Icons.circle, size: ornamentSize * .55, color: secondary)));
-    } else if (id == 'fire') {
-      ornaments.add(Positioned(top: 0, child: Icon(Icons.local_fire_department_rounded, size: ornamentSize + 5, color: primary)));
-      ornaments.add(Positioned(left: 0, bottom: size * .22, child: Icon(Icons.bolt_rounded, size: ornamentSize, color: secondary)));
-      ornaments.add(Positioned(right: 0, bottom: size * .22, child: Icon(Icons.bolt_rounded, size: ornamentSize, color: secondary)));
-    } else if (id == 'bat') {
-      ornaments.add(Positioned(top: 0, child: Text('🦇', style: TextStyle(fontSize: ornamentSize + 7))));
-      ornaments.add(Positioned(left: 0, top: size * .38, child: Text('✦', style: TextStyle(fontSize: ornamentSize, color: secondary))));
-      ornaments.add(Positioned(right: 0, top: size * .38, child: Text('✦', style: TextStyle(fontSize: ornamentSize, color: secondary))));
-    } else if (id == 'strawberry' || id == 'watermelon' || id == 'orange' || id == 'cherry') {
-      final fruitEmoji = id == 'strawberry' ? '🍓' : id == 'watermelon' ? '🍉' : id == 'orange' ? '🍊' : '🍒';
-      ornaments.add(Positioned(top: 0, child: Text(fruitEmoji, style: TextStyle(fontSize: ornamentSize + 6))));
-      ornaments.add(Positioned(left: 0, top: size * .42, child: Text('✿', style: TextStyle(fontSize: ornamentSize, color: secondary))));
-      ornaments.add(Positioned(right: 0, top: size * .42, child: Text('✿', style: TextStyle(fontSize: ornamentSize, color: secondary))));
-    } else if (id == 'forest' || id == 'flower') {
-      final natureEmoji = id == 'forest' ? '🌲' : '🌸';
-      ornaments.add(Positioned(top: 0, child: Text(natureEmoji, style: TextStyle(fontSize: ornamentSize + 6))));
-      ornaments.add(Positioned(left: 0, top: size * .40, child: Text('🍃', style: TextStyle(fontSize: ornamentSize))));
-      ornaments.add(Positioned(right: 0, top: size * .40, child: Text('🍃', style: TextStyle(fontSize: ornamentSize))));
-    } else if (id == 'galaxy' || id == 'cosmic') {
-      ornaments.add(Positioned(top: 0, child: Text(id == 'galaxy' ? '🌌' : '🚀', style: TextStyle(fontSize: ornamentSize + 6))));
-      ornaments.add(Positioned(left: 0, top: size * .38, child: Text('⭐', style: TextStyle(fontSize: ornamentSize))));
-      ornaments.add(Positioned(right: 0, top: size * .38, child: Text('✨', style: TextStyle(fontSize: ornamentSize))));
-    } else if (id == 'ice') {
-      ornaments.add(Positioned(top: 0, child: Text('❄️', style: TextStyle(fontSize: ornamentSize + 7))));
-      ornaments.add(Positioned(left: 0, top: size * .40, child: Text('❄️', style: TextStyle(fontSize: ornamentSize))));
-      ornaments.add(Positioned(right: 0, top: size * .40, child: Text('❄️', style: TextStyle(fontSize: ornamentSize))));
-    } else if (id == 'lightning') {
-      ornaments.add(Positioned(top: 0, child: Text('⚡', style: TextStyle(fontSize: ornamentSize + 8))));
-      ornaments.add(Positioned(left: 0, top: size * .40, child: Text('✦', style: TextStyle(fontSize: ornamentSize, color: secondary))));
-      ornaments.add(Positioned(right: 0, top: size * .40, child: Text('✦', style: TextStyle(fontSize: ornamentSize, color: secondary))));
-    } else if (id == 'founder') {
-      ornaments.add(Positioned(top: -1, child: Icon(Icons.workspace_premium_rounded, size: ornamentSize + 8, color: const Color(0xFFFFB300), shadows: const [Shadow(color: Color(0xFF8D5A00), blurRadius: 5)])));
-      ornaments.add(Positioned(left: 0, top: size * .25, child: Icon(Icons.star_rounded, size: ornamentSize + 1, color: const Color(0xFFFFB300))));
-      ornaments.add(Positioned(right: 0, top: size * .25, child: Icon(Icons.star_rounded, size: ornamentSize + 1, color: const Color(0xFFFFB300))));
-      ornaments.add(Positioned(bottom: 0, child: Icon(Icons.auto_awesome_rounded, size: ornamentSize, color: const Color(0xFF8D5A00))));
-    }
-    return SizedBox(width: size, height: size, child: Stack(alignment: Alignment.center, clipBehavior: Clip.none, children: [
-      Container(width: radius * 2 + 9, height: radius * 2 + 9,
-        padding: const EdgeInsets.all(3),
-        decoration: BoxDecoration(shape: BoxShape.circle,
-          gradient: colors.isEmpty ? null : LinearGradient(colors: colors.map((v) => Color(v)).toList(), begin: Alignment.topLeft, end: Alignment.bottomRight),
-          border: colors.isEmpty ? Border.all(color: Colors.black26, width: 1.5) : Border.all(color: primary.withOpacity(.85), width: 1.5),
-          boxShadow: id == 'founder' ? [BoxShadow(color: primary.withOpacity(.55), blurRadius: 14, spreadRadius: 2)] : [BoxShadow(color: primary.withOpacity(.22), blurRadius: 7, spreadRadius: 1)]),
-        child: child),
-      ...ornaments,
-    ]));
-  }
+  Widget _frameArtwork(String id, double radius, Widget child) =>
+      profileFrameWidget(id, radius, child);
 
   Widget _framePreview(String id, double radius) {
     return _frameArtwork(id, radius, CircleAvatar(radius: radius, backgroundColor: const Color(0xFFEDE9FF),
@@ -2698,7 +2693,7 @@ class _ChatHomePageState extends State<ChatHomePage> {
               final photo = p['photoUrl'] as String?;
               return Card(child: ListTile(
                 contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
-                leading: CircleAvatar(radius: 25, backgroundColor: const Color(0xFFEDE9FF), backgroundImage: profileImageProvider(photo), child: photo == null || photo.isEmpty ? const Icon(Icons.person, color: violet) : null),
+                leading: profileFrameWidget(p['selectedFrame'] as String? ?? 'none', 25, CircleAvatar(radius: 25, backgroundColor: const Color(0xFFEDE9FF), backgroundImage: profileImageProvider(photo), child: photo == null || photo.isEmpty ? const Icon(Icons.person, color: violet) : null)),
                 title: Text(n, style: const TextStyle(fontWeight: FontWeight.bold)),
                 subtitle: Text('@$h'), trailing: const Icon(Icons.chat_rounded, color: violet),
                 onTap: () => startConversation(p),
@@ -2748,7 +2743,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
   final recorder = AudioRecorder();
   bool busy = false, recording = false;
   final Set<String> _deliveryWritesInFlight = <String>{};
-  static const int maxAttachmentBytes = 620 * 1024;
+  static const int maxAttachmentBytes = 20 * 1024 * 1024;
   CollectionReference<Map<String, dynamic>> get msgs =>
       FirebaseFirestore.instance.collection('conversations').doc(widget.id).collection('messages');
 
@@ -2759,19 +2754,29 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
     required String fileName,
   }) async {
     if (bytes.isEmpty || bytes.length > maxAttachmentBytes) {
-      throw StateError('حجم الملف أكبر من الحد المجاني للمحادثة (620 كيلوبايت).');
+      throw StateError('حجم الملف أكبر من 20 ميجابايت. اختر ملفًا أصغر.');
     }
     final label = type == 'image' ? '📷 صورة' : type == 'video' ? '🎬 فيديو' : '🎤 رسالة صوتية';
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;
-    await msgs.add({
-      'senderUid': user.uid,
-      'type': type,
-      'data': base64Encode(bytes),
-      'mimeType': mimeType,
-      'fileName': fileName.length > 120 ? fileName.substring(0, 120) : fileName,
-      'createdAt': FieldValue.serverTimestamp(),
-    });
+    final safeName = fileName.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
+    final storageRef = FirebaseStorage.instance.ref().child(
+      'chat_media/${widget.id}/${user.uid}/${DateTime.now().microsecondsSinceEpoch}_$safeName');
+    await storageRef.putData(bytes, SettableMetadata(contentType: mimeType));
+    final mediaUrl = await storageRef.getDownloadURL();
+    try {
+      await msgs.add({
+        'senderUid': user.uid,
+        'type': type,
+        'mediaUrl': mediaUrl,
+        'mimeType': mimeType,
+        'fileName': safeName.length > 120 ? safeName.substring(0, 120) : safeName,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    } catch (_) {
+      try { await storageRef.delete(); } catch (_) {}
+      rethrow;
+    }
     await FirebaseFirestore.instance.collection('conversations').doc(widget.id)
         .update({'lastMessage': label, 'lastAt': FieldValue.serverTimestamp()});
     try { await sendChatPush(widget.id, label); } catch (_) {}
@@ -2888,23 +2893,24 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
   Widget _message(Map<String, dynamic> d, bool mine) {
     final type = d['type'] as String? ?? 'text';
     Widget child;
-    if (type == 'image' && d['data'] is String) {
-      final bytes = base64Decode(d['data'] as String);
+    if (type == 'image' && (d['mediaUrl'] is String || d['data'] is String)) {
+      final mediaUrl = d['mediaUrl'] as String?;
+      final bytes = d['data'] is String ? base64Decode(d['data'] as String) : null;
       child = GestureDetector(
         onTap: () => showDialog(context: context, builder: (_) => Dialog(
           backgroundColor: Colors.transparent,
           child: InteractiveViewer(child: ClipRRect(
             borderRadius: BorderRadius.circular(20),
-            child: Image.memory(bytes, fit: BoxFit.contain),
+            child: mediaUrl != null ? Image.network(mediaUrl, fit: BoxFit.contain) : Image.memory(bytes!, fit: BoxFit.contain),
           )),
         )),
         child: ClipRRect(borderRadius: BorderRadius.circular(15),
-          child: Image.memory(bytes, width: 238, height: 190, fit: BoxFit.cover)),
+          child: mediaUrl != null ? Image.network(mediaUrl, width: 238, height: 190, fit: BoxFit.cover) : Image.memory(bytes!, width: 238, height: 190, fit: BoxFit.cover)),
       );
-    } else if (type == 'voice' && d['data'] is String) {
-      child = _VoiceMessage(data: d['data'] as String);
-    } else if (type == 'video' && d['data'] is String) {
-      child = _VideoMessage(data: d['data'] as String);
+    } else if (type == 'voice' && (d['mediaUrl'] is String || d['data'] is String)) {
+      child = _VoiceMessage(data: (d['mediaUrl'] ?? d['data']) as String);
+    } else if (type == 'video' && (d['mediaUrl'] is String || d['data'] is String)) {
+      child = _VideoMessage(data: (d['mediaUrl'] ?? d['data']) as String);
     } else {
       child = Text(d['text']?.toString() ?? '',
         style: TextStyle(fontSize: 15, height: 1.45,
@@ -3104,7 +3110,7 @@ class _VoiceMessageState extends State<_VoiceMessage> {
       await player.pause();
       if (mounted) setState(() => playing = false);
     } else {
-      await player.play(BytesSource(base64Decode(widget.data)));
+      if (widget.data.startsWith('http')) { await player.play(UrlSource(widget.data)); } else { await player.play(BytesSource(base64Decode(widget.data))); }
       if (mounted) setState(() => playing = true);
     }
   }
@@ -3125,12 +3131,17 @@ class _VideoMessageState extends State<_VideoMessage> {
   VideoPlayerController? controller;
   late final Future<void> ready = _prepare();
   Future<void> _prepare() async {
-    final dir = await Directory.systemTemp.createTemp('study_race_video_');
-    final file = File('\${dir.path}/clip.mp4');
-    await file.writeAsBytes(base64Decode(widget.data), flush: true);
-    final c = VideoPlayerController.file(file);
+    final c = widget.data.startsWith('http')
+        ? VideoPlayerController.networkUrl(Uri.parse(widget.data))
+        : await _localVideoController();
     controller = c;
     await c.initialize();
+  }
+  Future<VideoPlayerController> _localVideoController() async {
+    final dir = await Directory.systemTemp.createTemp('study_race_video_');
+    final file = File('${dir.path}/clip.mp4');
+    await file.writeAsBytes(base64Decode(widget.data), flush: true);
+    return VideoPlayerController.file(file);
   }
   @override void dispose() { controller?.dispose(); super.dispose(); }
   @override Widget build(BuildContext context) => FutureBuilder<void>(
