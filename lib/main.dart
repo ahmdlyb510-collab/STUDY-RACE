@@ -1732,12 +1732,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           final rows = totals.values.toList()..sort((a,b) => (b['seconds'] as int).compareTo(a['seconds'] as int));
           final myIndex = rows.indexWhere((e) => e['uid'] == user.uid);
           final rank = myIndex < 0 ? null : myIndex + 1;
-          if (rank != null && previousRank != null && rank < previousRank!) {
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('مبروك! تقدمت إلى المركز $rank 🏆')));
-            });
-          }
-          if (rank != null) previousRank = rank;
           if (rows.isEmpty) return panel(child: const Text('لا توجد جلسات مسجلة في هذه الفترة بعد. ابدأ أول جلسة!', textAlign: TextAlign.center));
           return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
             stream: FirebaseFirestore.instance.collection('profiles').snapshots(),
@@ -1749,6 +1743,26 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   lifetimePoints[profileDoc.id] = lifetimeSeconds ~/ 600;
                 }
               }
+              if (rank != null && previousRank != null && rank < previousRank! && profileSnapshot.hasData) {
+                final crossed = rows.skip(rank).take(previousRank! - rank).map((row) {
+                  final uid = row['uid'] as String? ?? '';
+                  final profile = profileSnapshot.data!.docs.where((doc) => doc.id == uid).firstOrNull?.data();
+                  final name = (profile?['displayName'] as String?)?.trim();
+                  return (name != null && name.isNotEmpty) ? name : (profile?['username'] as String? ?? 'لاعب');
+                }).toList();
+                final crossedNames = crossed.isEmpty ? 'منافسًا' : crossed.join(' و ');
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                      duration: const Duration(seconds: 5),
+                      behavior: SnackBarBehavior.floating,
+                      content: Text('🎉 مبروك! تخطّيت $crossedNames وأصبحت المركز رقم $rank 🏆'),
+                    ));
+                    beep();
+                  }
+                });
+              }
+              if (rank != null) previousRank = rank;
               return Column(children: [
                 if (rank != null) panel(child: Text('ترتيبك الحالي: المركز $rank', textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17))),
                 ...List.generate(rows.length, (i) {
