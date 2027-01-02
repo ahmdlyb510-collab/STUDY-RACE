@@ -10,11 +10,27 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:timezone/data/latest.dart' as tz_data;
+import 'package:timezone/timezone.dart' as tz;
 import 'package:image_picker/image_picker.dart';
+
+final FlutterLocalNotificationsPlugin sessionNotifications = FlutterLocalNotificationsPlugin();
+const int focusEndNotificationId = 4101;
+
+Future<void> initializeSessionNotifications() async {
+  tz_data.initializeTimeZones();
+  const settings = InitializationSettings(
+    android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+    iOS: DarwinInitializationSettings(),
+  );
+  await sessionNotifications.initialize(settings);
+}
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp();
+  await initializeSessionNotifications();
   runApp(const StudyRaceApp());
 }
 const ink = Color(0xFF10182B), violet = Color(0xFF7257F5), mint = Color(0xFF35D6B0);
@@ -796,7 +812,43 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Color get accent => Color((products.firstWhere((e) => e['id'] == activeTheme, orElse: () => products.first)['color'] as int));
   @override
   void initState() { super.initState(); WidgetsBinding.instance.addObserver(this); load(); }
+
+  Future<void> requestFocusNotificationPermission() async {
+    final android = sessionNotifications.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+    await android?.requestNotificationsPermission();
+  }
+
+  Future<void> scheduleFocusEndNotification() async {
+    await sessionNotifications.cancel(focusEndNotificationId);
+    if (!running || target == null) return;
+    final remaining = target! - elapsed;
+    if (remaining <= 0) return;
+    final scheduledAt = tz.TZDateTime.from(DateTime.now().add(Duration(seconds: remaining)), tz.local);
+    const details = NotificationDetails(
+      android: AndroidNotificationDetails(
+        'study_race_focus_sessions',
+        'انتهاء جلسات المذاكرة',
+        channelDescription: 'تنبيه عند انتهاء وقت جلسة التركيز',
+        importance: Importance.max,
+        priority: Priority.max,
+        playSound: true,
+        enableVibration: true,
+        category: AndroidNotificationCategory.alarm,
+      ),
+      iOS: DarwinNotificationDetails(presentAlert: true, presentSound: true),
+    );
+    await sessionNotifications.zonedSchedule(
+      focusEndNotificationId,
+      'انتهت جلسة STUDY RACE 🎉',
+      'أحسنت! انتهى وقت التركيز. خذ استراحة قصيرة.',
+      scheduledAt,
+      details,
+      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+    );
+  }
+
   Future<void> load() async {
+    await requestFocusNotificationPermission();
     final p = await SharedPreferences.getInstance();
     try { history = (jsonDecode(p.getString('history') ?? '[]') as List).map((e) => Map<String,dynamic>.from(e)).toList(); } catch (_) { history = []; }
     baseSeconds = p.getInt('baseSeconds') ?? 0;
@@ -822,6 +874,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         checkFocusCompletion();
       });
       checkFocusCompletion();
+      if (running) await scheduleFocusEndNotification();
     }
     if (mounted) setState(() {});
     if (FirebaseAuth.instance.currentUser != null) {
@@ -1361,9 +1414,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       checkFocusCompletion();
     });
     persist();
+    scheduleFocusEndNotification();
   }
   Future<void> pause() async {
     if (!running) return;
+    await sessionNotifications.cancel(focusEndNotificationId);
     pauseFeedback();
     final now = DateTime.now();
     final add = elapsed - baseSeconds;
@@ -1376,6 +1431,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     await saveCloudSession(add);
   }
   Future<void> reset() async {
+    await sessionNotifications.cancel(focusEndNotificationId);
     if (running) await pause();
     resetFeedback();
     final parts = mode.split(' + ');
