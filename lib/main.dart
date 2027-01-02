@@ -2267,24 +2267,57 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
   }
 
-  Widget _framePreview(String id, double radius) {
+  Widget _frameArtwork(String id, double radius, Widget child) {
     final colors = (profileFrames[id]?['colors'] as List<int>?) ?? <int>[];
-    return Container(
-      width: radius * 2 + 8, height: radius * 2 + 8,
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(shape: BoxShape.circle,
-        gradient: colors.isEmpty ? null : LinearGradient(colors: colors.map((v) => Color(v)).toList()),
-        border: colors.isEmpty ? Border.all(color: Colors.black26, width: 1.5) : null),
-      child: CircleAvatar(radius: radius, backgroundColor: const Color(0xFFEDE9FF),
-        child: const Icon(Icons.person, color: violet)),
-    );
+    final primary = colors.isEmpty ? Colors.black26 : Color(colors.first);
+    final secondary = colors.length > 1 ? Color(colors.last) : primary;
+    final size = radius * 2 + 30;
+    final ornamentSize = radius < 28 ? 12.0 : 19.0;
+    final ornaments = <Widget>[];
+    if (id == 'gold') {
+      ornaments.add(Positioned(top: 0, child: Icon(Icons.workspace_premium_rounded, size: ornamentSize + 4, color: primary)));
+      ornaments.add(Positioned(left: 1, top: size * .40, child: Icon(Icons.star_rounded, size: ornamentSize, color: secondary)));
+      ornaments.add(Positioned(right: 1, top: size * .40, child: Icon(Icons.star_rounded, size: ornamentSize, color: secondary)));
+    } else if (id == 'violet') {
+      ornaments.add(Positioned(top: 1, left: size * .20, child: Icon(Icons.diamond_rounded, size: ornamentSize, color: primary)));
+      ornaments.add(Positioned(top: 1, right: size * .20, child: Icon(Icons.diamond_rounded, size: ornamentSize, color: primary)));
+      ornaments.add(Positioned(bottom: 1, child: Icon(Icons.auto_awesome_rounded, size: ornamentSize, color: secondary)));
+    } else if (id == 'mint') {
+      ornaments.add(Positioned(left: 0, top: size * .30, child: Icon(Icons.eco_rounded, size: ornamentSize + 2, color: primary)));
+      ornaments.add(Positioned(right: 0, top: size * .30, child: Transform.flip(flipX: true, child: Icon(Icons.eco_rounded, size: ornamentSize + 2, color: secondary))));
+      ornaments.add(Positioned(top: 1, child: Icon(Icons.circle, size: ornamentSize * .55, color: secondary)));
+    } else if (id == 'fire') {
+      ornaments.add(Positioned(top: 0, child: Icon(Icons.local_fire_department_rounded, size: ornamentSize + 5, color: primary)));
+      ornaments.add(Positioned(left: 0, bottom: size * .22, child: Icon(Icons.bolt_rounded, size: ornamentSize, color: secondary)));
+      ornaments.add(Positioned(right: 0, bottom: size * .22, child: Icon(Icons.bolt_rounded, size: ornamentSize, color: secondary)));
+    } else if (id == 'founder') {
+      ornaments.add(Positioned(top: -1, child: Icon(Icons.workspace_premium_rounded, size: ornamentSize + 8, color: const Color(0xFFFFB300), shadows: const [Shadow(color: Color(0xFF8D5A00), blurRadius: 5)])));
+      ornaments.add(Positioned(left: 0, top: size * .25, child: Icon(Icons.star_rounded, size: ornamentSize + 1, color: const Color(0xFFFFB300))));
+      ornaments.add(Positioned(right: 0, top: size * .25, child: Icon(Icons.star_rounded, size: ornamentSize + 1, color: const Color(0xFFFFB300))));
+      ornaments.add(Positioned(bottom: 0, child: Icon(Icons.auto_awesome_rounded, size: ornamentSize, color: const Color(0xFF8D5A00))));
+    }
+    return SizedBox(width: size, height: size, child: Stack(alignment: Alignment.center, clipBehavior: Clip.none, children: [
+      Container(width: radius * 2 + 9, height: radius * 2 + 9,
+        padding: const EdgeInsets.all(3),
+        decoration: BoxDecoration(shape: BoxShape.circle,
+          gradient: colors.isEmpty ? null : LinearGradient(colors: colors.map((v) => Color(v)).toList(), begin: Alignment.topLeft, end: Alignment.bottomRight),
+          border: colors.isEmpty ? Border.all(color: Colors.black26, width: 1.5) : Border.all(color: primary.withOpacity(.85), width: 1.5),
+          boxShadow: id == 'founder' ? [BoxShadow(color: primary.withOpacity(.55), blurRadius: 14, spreadRadius: 2)] : [BoxShadow(color: primary.withOpacity(.22), blurRadius: 7, spreadRadius: 1)]),
+        child: child),
+      ...ornaments,
+    ]));
+  }
+
+  Widget _framePreview(String id, double radius) {
+    return _frameArtwork(id, radius, CircleAvatar(radius: radius, backgroundColor: const Color(0xFFEDE9FF),
+      child: Icon(Icons.person, color: violet, size: radius * 1.2)));
   }
 
   Widget profile() {
     final user = FirebaseAuth.instance.currentUser;
     return ListView(padding: const EdgeInsets.all(18), children: [
     panel(child: Column(children: [
-      Stack(alignment: Alignment.bottomRight, children: [GestureDetector(onTap: user == null ? null : changeProfilePhoto, child: Container(padding: const EdgeInsets.all(4), decoration: BoxDecoration(shape: BoxShape.circle, gradient: (profileFrames[activeFrame]?['colors'] as List<int>?)?.isNotEmpty == true ? LinearGradient(colors: (profileFrames[activeFrame]!['colors'] as List<int>).map((v) => Color(v)).toList()) : null, border: activeFrame == 'none' ? Border.all(color: Colors.black12, width: 2) : null, boxShadow: activeFrame == 'founder' ? [BoxShadow(color: const Color(0xFFFFB300).withOpacity(.55), blurRadius: 16, spreadRadius: 2)] : null), child: CircleAvatar(radius: 44, backgroundColor: accent.withOpacity(.13), backgroundImage: profileImageProvider(profilePhotoUrl ?? user?.photoURL), child: (profilePhotoUrl ?? user?.photoURL) == null ? Icon(Icons.person, size: 48, color: accent) : null))), if (user != null) Positioned(bottom: 0, right: 0, child: const CircleAvatar(radius: 15, backgroundColor: violet, child: Icon(Icons.camera_alt, size: 16, color: Colors.white)))]),
+      Stack(alignment: Alignment.bottomRight, children: [GestureDetector(onTap: user == null ? null : changeProfilePhoto, child: _frameArtwork(activeFrame, 44, CircleAvatar(radius: 44, backgroundColor: accent.withOpacity(.13), backgroundImage: profileImageProvider(profilePhotoUrl ?? user?.photoURL), child: (profilePhotoUrl ?? user?.photoURL) == null ? Icon(Icons.person, size: 48, color: accent) : null))), if (user != null) Positioned(bottom: 0, right: 0, child: const CircleAvatar(radius: 15, backgroundColor: violet, child: Icon(Icons.camera_alt, size: 16, color: Colors.white)))]),
       const SizedBox(height: 12),
       Text(displayName.isEmpty ? (user?.displayName ?? username) : displayName, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
       Text('@$username${username.toUpperCase() == 'YOUSEF' ? ' 🔨' : ''}', style: const TextStyle(color: Colors.black54)),
