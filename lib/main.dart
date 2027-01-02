@@ -396,7 +396,7 @@ class _AuthGateState extends State<AuthGate> {
   );
 
   @override void dispose() {
-    nameController.dispose(); usernameController.dispose(); super.dispose();
+    nameController.dispose(); usernameController.dispose(); passwordController.dispose(); gradeController.dispose(); super.dispose();
   }
 
   @override Widget build(BuildContext context) => StreamBuilder<User?>(
@@ -420,33 +420,74 @@ class _AuthGateState extends State<AuthGate> {
                 child: const Icon(Icons.menu_book_rounded, color: Colors.white, size: 43)),
               const SizedBox(height: 16),
               const Text('STUDY RACE', style: TextStyle(fontSize: 27, fontWeight: FontWeight.w900, color: Color(0xFF172342), letterSpacing: 1)),
-              const SizedBox(height: 5),
-              const Text('ذاكر • نافس • ارتقِ', style: TextStyle(color: Colors.black54, fontWeight: FontWeight.w600)),
-              const SizedBox(height: 26),
-              TextField(controller: nameController, maxLength: 30,
-                decoration: fieldDecoration('NAME', Icons.person_outline)),
-              const SizedBox(height: 8),
+              const SizedBox(height: 24),
+              Text(registerMode ? 'إنشاء حساب' : 'تسجيل الدخول',
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: Color(0xFF172342))),
+              const SizedBox(height: 20),
+              if (registerMode) ...[
+                GestureDetector(
+                  onTap: busy ? null : pickRegistrationPhoto,
+                  child: Column(children: [
+                    CircleAvatar(radius: 43, backgroundColor: const Color(0xFFEDE9FF),
+                      backgroundImage: selectedPhotoBytes == null ? null : MemoryImage(selectedPhotoBytes!),
+                      child: selectedPhotoBytes == null ? const Icon(Icons.add_a_photo_rounded, color: violet, size: 30) : null),
+                    const SizedBox(height: 6),
+                    const Text('إضافة صورة شخصية (اختياري)', style: TextStyle(fontSize: 12, color: violet, fontWeight: FontWeight.w700)),
+                  ]),
+                ),
+                const SizedBox(height: 15),
+                TextField(controller: nameController, maxLength: 30,
+                  textInputAction: TextInputAction.next,
+                  decoration: fieldDecoration('الاسم', Icons.person_outline)),
+                const SizedBox(height: 7),
+              ],
               TextField(controller: usernameController, maxLength: 18,
                 textDirection: TextDirection.ltr, textCapitalization: TextCapitalization.none,
                 autocorrect: false, enableSuggestions: false,
-                keyboardType: TextInputType.text, textInputAction: TextInputAction.done,
-                decoration: fieldDecoration('USERNAME', Icons.alternate_email)),
-              const SizedBox(height: 12),
-              SizedBox(width: double.infinity, height: 52, child: FilledButton.icon(
-                onPressed: busy ? null : login,
-                icon: const Icon(Icons.login_rounded),
-                label: const Text('تسجيل دخول', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                style: FilledButton.styleFrom(backgroundColor: const Color(0xFF10265C), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+                keyboardType: TextInputType.text, textInputAction: TextInputAction.next,
+                decoration: fieldDecoration('اليوزر', Icons.alternate_email)),
+              const SizedBox(height: 10),
+              TextField(controller: passwordController, obscureText: obscurePassword,
+                textDirection: TextDirection.ltr, enableSuggestions: false, autocorrect: false,
+                textInputAction: registerMode ? TextInputAction.next : TextInputAction.done,
+                onSubmitted: (_) { if (!registerMode && !busy) login(); },
+                decoration: fieldDecoration('كلمة المرور', Icons.lock_outline).copyWith(
+                  suffixIcon: IconButton(
+                    onPressed: () => setState(() => obscurePassword = !obscurePassword),
+                    icon: Icon(obscurePassword ? Icons.visibility_off : Icons.visibility, color: Colors.black45),
+                  ),
+                )),
+              if (registerMode) ...[
+                const SizedBox(height: 10),
+                TextField(controller: gradeController, maxLength: 30,
+                  textInputAction: TextInputAction.done,
+                  decoration: fieldDecoration('الصف', Icons.school_outlined)),
+              ],
+              const SizedBox(height: 15),
+              SizedBox(width: double.infinity, height: 52, child: FilledButton(
+                onPressed: busy ? null : (registerMode ? createAccount : login),
+                style: FilledButton.styleFrom(backgroundColor: const Color(0xFF10265C),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+                child: Text(registerMode ? 'إنشاء حساب' : 'تسجيل دخول',
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
               )),
-              const SizedBox(height: 11),
-              SizedBox(width: double.infinity, height: 52, child: OutlinedButton.icon(
-                onPressed: busy ? null : createAccount,
-                icon: const Icon(Icons.person_add_alt_1_rounded),
-                label: const Text('إنشاء حساب', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                style: OutlinedButton.styleFrom(foregroundColor: violet, side: const BorderSide(color: Color(0xFFDCD6FF)), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
-              )),
-              const SizedBox(height: 14),
-              const Text('اسم المستخدم من 3 إلى 18 حرفًا إنجليزيًا أو رقمًا أو _', textAlign: TextAlign.center, style: TextStyle(fontSize: 11, color: Colors.black45)),
+              const SizedBox(height: 13),
+              if (!registerMode)
+                TextButton(
+                  onPressed: busy ? null : () => setState(() { registerMode = true; passwordController.clear(); }),
+                  style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4), minimumSize: Size.zero),
+                  child: const Text('إنشاء حساب', style: TextStyle(fontSize: 13, color: violet, fontWeight: FontWeight.w700)),
+                )
+              else
+                TextButton(
+                  onPressed: busy ? null : () => setState(() { registerMode = false; passwordController.clear(); }),
+                  style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4), minimumSize: Size.zero),
+                  child: const Text('لديك حساب؟ تسجيل الدخول', style: TextStyle(fontSize: 13, color: violet, fontWeight: FontWeight.w700)),
+                ),
+              const SizedBox(height: 8),
+              const Text('اسم المستخدم من 3 إلى 18 حرفًا إنجليزيًا أو رقمًا أو _',
+                textAlign: TextAlign.center, style: TextStyle(fontSize: 11, color: Colors.black45)),
             ])),
           )),
         ))),
