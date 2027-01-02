@@ -11,7 +11,7 @@ service firebase.storage {
         && firestore.get(/databases/(default)/documents/conversations/$(conversationId)).data.members.hasAny([request.auth.uid]);
       allow write: if isConversationMember()
         && request.resource.size <= 20 * 1024 * 1024
-        && request.resource.contentType.matches('(image/jpeg|video/mp4|audio/mp4)');
+        && request.resource.contentType.matches('(image/jpeg|video/mp4|audio/mp4|audio/aac|audio/x-m4a)');
       allow delete: if isConversationMember();
     }
   }
