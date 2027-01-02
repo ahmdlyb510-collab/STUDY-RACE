@@ -674,7 +674,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialog) => AlertDialog(
-          title: const Text('اختر لاعبًا للتحدي'),
+          title: const Text('اختر المشاركين في التحدي'),
           content: SizedBox(
             width: 440,
             height: MediaQuery.of(ctx).size.height * .68,
