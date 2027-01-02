@@ -460,6 +460,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   int get elapsed => running && startedAt != null ? baseSeconds + (DateTime.now().millisecondsSinceEpoch - startedAt!) ~/ 1000 : baseSeconds;
   int get earnedPoints => (totalSeconds + (running ? elapsed - baseSeconds : 0)) ~/ 600;
   int get points => earnedPoints + bonusPoints;
+  int get availablePoints => math.max(0, points - spentPoints);
   static const rankTitles = <String>[
     'مبتدئ',
     'طالب ناشئ',
@@ -1186,6 +1187,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           'spentPoints': spentPoints,
           'inventory': inventory,
           'activeTheme': activeTheme,
+          'selectedFrame': activeFrame,
           'chestClaimedDay': chestClaimedDay,
           'studyHistory': history.length <= 100
               ? history
@@ -1522,7 +1524,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       return;
     }
     final price = product['price'] as int;
-    if (points < price) {
+    if (availablePoints < price) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('نقاطك غير كافية. واصل المذاكرة لجمع نقاط أكثر.')));
       return;
     }
@@ -2204,7 +2206,36 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         const SizedBox(height: 8),
         Text(nextPoints == null ? 'وصلت لأعلى لقب! تستحق التهنئة 🏆' : 'باقي ${nextPoints - points} نقطة للقب التالي'),
       ])),
-      const SizedBox(height: 14),
+      const SizedBox(height: 18),
+      Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+        const Text('متجر الإطارات', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: ink)),
+        Text('الرصيد المتاح: $availablePoints ⭐', style: TextStyle(color: accent, fontWeight: FontWeight.bold)),
+      ]),
+      const SizedBox(height: 5),
+      const Text('اشترِ إطارك بالنقاط التي تجمعها من جلسات المذاكرة، ثم استخدمه على صورتك الشخصية.', style: TextStyle(color: Colors.black54)),
+      const SizedBox(height: 10),
+      GridView.count(
+        crossAxisCount: 2, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
+        mainAxisSpacing: 10, crossAxisSpacing: 10, childAspectRatio: .88,
+        children: profileFrames.entries.where((entry) => entry.key != 'none' && (entry.key != 'founder' || username.trim().toUpperCase() == 'YOUSEF')).map((entry) {
+          final id = entry.key;
+          final owned = inventory.contains(id) || !profileFramePrices.containsKey(id);
+          final price = profileFramePrices[id] ?? 0;
+          return panel(child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+            _framePreview(id, 28),
+            const SizedBox(height: 7),
+            Text(entry.value['name'] as String, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+            const SizedBox(height: 4),
+            Text(owned ? 'مملوك ✓' : '$price نقطة', style: TextStyle(color: owned ? Colors.green : accent, fontWeight: FontWeight.w700, fontSize: 12)),
+            const SizedBox(height: 5),
+            SizedBox(width: double.infinity, child: FilledButton(
+              onPressed: () => buyProfileFrame(id),
+              child: Text(activeFrame == id ? 'مفعّل' : owned ? 'تفعيل' : 'شراء'),
+            )),
+          ]));
+        }).toList(),
+      ),
+      const SizedBox(height: 18),
       const Text('سُلّم الألقاب', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: ink)),
       const SizedBox(height: 8),
       ...List.generate(100, (i) {
@@ -2229,14 +2260,48 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     ]);
   }
 
+  static const profileFramePrices = <String, int>{
+    'bat': 90, 'strawberry': 55, 'watermelon': 55, 'orange': 55,
+    'cherry': 65, 'forest': 75, 'flower': 75, 'galaxy': 110,
+    'ice': 85, 'lightning': 95, 'cosmic': 130,
+  };
   static const profileFrames = <String, Map<String, dynamic>>{
     'none': {'name': 'بدون إطار', 'colors': <int>[]},
     'gold': {'name': 'الإطار الذهبي', 'colors': <int>[0xFFFFD54F, 0xFFFF8F00]},
     'violet': {'name': 'إطار ملكي', 'colors': <int>[0xFFB388FF, 0xFF651FFF]},
     'mint': {'name': 'إطار النخبة', 'colors': <int>[0xFF80CBC4, 0xFF00897B]},
     'fire': {'name': 'إطار اللهب', 'colors': <int>[0xFFFF8A65, 0xFFD84315]},
-    'founder': {'name': '👑 إطار مؤسس STUDY-RACE', 'colors': <int>[0xFFFFF176, 0xFFFFB300, 0xFF8D5A00]}, 
+    'founder': {'name': '👑 إطار مؤسس STUDY-RACE', 'colors': <int>[0xFFFFF176, 0xFFFFB300, 0xFF8D5A00]},
+    'bat': {'name': '🦇 فارس الظلال', 'colors': <int>[0xFF263238, 0xFF000000]},
+    'strawberry': {'name': '🍓 فراولة', 'colors': <int>[0xFFFF8A80, 0xFFD50000]},
+    'watermelon': {'name': '🍉 بطيخ', 'colors': <int>[0xFFB2FF59, 0xFF00897B]},
+    'orange': {'name': '🍊 برتقال', 'colors': <int>[0xFFFFCC80, 0xFFEF6C00]},
+    'cherry': {'name': '🍒 كرز', 'colors': <int>[0xFFFF5252, 0xFF880E4F]},
+    'forest': {'name': '🌲 الغابة الساحرة', 'colors': <int>[0xFFA5D6A7, 0xFF1B5E20]},
+    'flower': {'name': '🌸 حديقة الزهور', 'colors': <int>[0xFFF8BBD0, 0xFFAD1457]},
+    'galaxy': {'name': '🌌 مجرة النجوم', 'colors': <int>[0xFF7E57C2, 0xFF1A237E]},
+    'ice': {'name': '❄️ مملكة الجليد', 'colors': <int>[0xFFB3E5FC, 0xFF0277BD]},
+    'lightning': {'name': '⚡ البرق', 'colors': <int>[0xFFFFF176, 0xFFFF6F00]},
+    'cosmic': {'name': '🚀 الفضاء الكوني', 'colors': <int>[0xFF80DEEA, 0xFF4527A0]},
   };
+
+  Future<void> buyProfileFrame(String id) async {
+    final frame = profileFrames[id];
+    if (frame == null) return;
+    if (id == 'founder' && username.trim().toUpperCase() != 'YOUSEF') return;
+    final price = profileFramePrices[id] ?? 0;
+    if (!inventory.contains(id) && availablePoints < price) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('نقاطك غير كافية لشراء هذا الإطار. واصل المذاكرة!')));
+      return;
+    }
+    if (!inventory.contains(id)) {
+      setState(() { spentPoints += price; inventory.add(id); activeFrame = id; });
+    } else {
+      setState(() => activeFrame = id);
+    }
+    await persist();
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تم تفعيل ' + (frame['name'] as String))));
+  }
 
   Future<void> chooseProfileFrame() async {
     final selected = await showModalBottomSheet<String>(
@@ -2247,7 +2312,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text('إطارات الصورة الشخصية', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
           const SizedBox(height: 12),
-          ...profileFrames.entries.where((entry) => entry.key != 'founder' || username.trim().toUpperCase() == 'YOUSEF').map((entry) => ListTile(
+          ...profileFrames.entries.where((entry) => (entry.key == 'none' || inventory.contains(entry.key) || !profileFramePrices.containsKey(entry.key)) && (entry.key != 'founder' || username.trim().toUpperCase() == 'YOUSEF')).map((entry) => ListTile(
             leading: _framePreview(entry.key, 22),
             title: Text(entry.value['name'] as String),
             trailing: activeFrame == entry.key ? const Icon(Icons.check_circle, color: violet) : null,
