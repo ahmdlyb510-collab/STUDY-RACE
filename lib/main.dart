@@ -499,6 +499,25 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
     return best;
   }
+  int get currentStudyStreak {
+    final studiedDays = <String>{};
+    for (final entry in history) {
+      final parsed = DateTime.tryParse(entry['date'] as String? ?? '');
+      if (parsed == null || (entry['seconds'] as num? ?? 0) <= 0) continue;
+      studiedDays.add(dayKey(parsed));
+    }
+    if (studiedDays.isEmpty) return 0;
+    var cursor = DateTime.now();
+    if (!studiedDays.contains(dayKey(cursor))) {
+      cursor = cursor.subtract(const Duration(days: 1));
+    }
+    var streak = 0;
+    while (studiedDays.contains(dayKey(cursor))) {
+      streak++;
+      cursor = cursor.subtract(const Duration(days: 1));
+    }
+    return streak;
+  }
   List<String> achievementBadges(Map<String, dynamic> stats) {
     final sessions = (stats['sessionCount'] as num?)?.toInt() ?? 0;
     final total = (stats['totalSeconds'] as num?)?.toInt() ?? 0;
@@ -1534,6 +1553,19 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             : 'باقي ${fmt(3600 - todaySeconds)} لإكمال هدف الساعة.',
         style: const TextStyle(color: Colors.black54, fontSize: 12),
       ),
+    ])),
+    const SizedBox(height: 10),
+    panel(child: Row(children: [
+      const Icon(Icons.local_fire_department_rounded, color: Color(0xFFFF8A3D), size: 30),
+      const SizedBox(width: 11),
+      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('سلسلة الاستمرارية', style: TextStyle(fontWeight: FontWeight.bold)),
+        Text(currentStudyStreak == 0
+            ? 'ابدأ جلسة اليوم لتبدأ سلسلتك!'
+            : '$currentStudyStreak أيام متواصلة من المذاكرة 🔥',
+          style: const TextStyle(color: Colors.black54, fontSize: 12)),
+      ])),
+      Text('$currentStudyStreak', style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w900, color: Color(0xFFE67E22))),
     ])),
     const SizedBox(height: 10),
     panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
