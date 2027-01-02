@@ -115,6 +115,16 @@ class StudyRaceApp extends StatelessWidget {
     debugShowCheckedModeBanner: false, title: 'STUDY RACE',
     theme: ThemeData(useMaterial3: true, scaffoldBackgroundColor: const Color(0xFFF5F6FC),
       colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF6750D8), brightness: Brightness.light),
+      filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(
+        minimumSize: const Size(0, 48), padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        textStyle: const TextStyle(fontWeight: FontWeight.w800))),
+      outlinedButtonTheme: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(
+        minimumSize: const Size(0, 46), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        side: const BorderSide(color: Color(0xFFDCD6FF)), textStyle: const TextStyle(fontWeight: FontWeight.w700))),
+      textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+        textStyle: const TextStyle(fontWeight: FontWeight.w700))),
       appBarTheme: const AppBarTheme(backgroundColor: Color(0xFFF5F6FC), foregroundColor: ink, elevation: 0, centerTitle: true),
       cardTheme: CardThemeData(color: Colors.white, elevation: 0, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)))),
     home: const Directionality(textDirection: TextDirection.rtl, child: LaunchScreen()));
@@ -810,6 +820,23 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           ? DateTime(now.year, now.month, now.day + 1)
           : now.add(Duration(hours: (result['hours'] as num).toInt()));
       final batch = FirebaseFirestore.instance.batch();
+      final groupRef = FirebaseFirestore.instance.collection('challenge_groups').doc(groupId);
+      final groupPlayers = <Map<String, dynamic>>[
+        {'uid': user.uid, 'name': username, 'photoUrl': profilePhotoUrl ?? user.photoURL},
+        ...eligibleTargets.map((p) => {
+          'uid': p['uid'], 'name': p['username'] ?? 'لاعب', 'photoUrl': p['photoUrl'],
+        }),
+      ];
+      batch.set(groupRef, {
+        'ownerUid': user.uid,
+        'members': groupPlayers.map((p) => p['uid']).toList(),
+        'players': groupPlayers,
+        'joinedUids': [user.uid],
+        'createdAt': FieldValue.serverTimestamp(),
+        'durationHours': result['hours'],
+        'challengeStartAt': Timestamp.fromDate(challengeStartAt),
+        'challengeEndAt': Timestamp.fromDate(challengeEndAt),
+      });
       for (final targetData in eligibleTargets) {
         final targetUid = targetData['uid'] as String;
         final targetName = targetData['username'] as String? ?? 'player';
@@ -844,7 +871,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         'status': status,
         'acceptedAt': FieldValue.serverTimestamp(),
       });
-      if (status == 'accepted') playEffect('win');
+      if (status == 'accepted') {
+        final challenge = await FirebaseFirestore.instance.collection('challenges').doc(id).get();
+        final groupId = challenge.data()?['groupId'] as String?;
+        final uid = FirebaseAuth.instance.currentUser?.uid;
+        if (groupId != null && uid != null) {
+          await FirebaseFirestore.instance.collection('challenge_groups').doc(groupId)
+              .update({'joinedUids': FieldValue.arrayUnion([uid])});
+        }
+        playEffect('start');
+      }
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(status == 'accepted' ? 'قبلت التحدي! بالتوفيق 🏁' : 'تم رفض الدعوة.')));
     } catch (_) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذر تحديث التحدي.')));
@@ -2004,6 +2040,48 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 const Padding(padding: EdgeInsets.symmetric(horizontal: 10), child: Text('⚔️', style: TextStyle(fontSize: 27))),
                 player(toName, toPhoto),
               ]),
+              if ((data['groupId'] as String?)?.isNotEmpty == true)
+                StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+                  stream: FirebaseFirestore.instance.collection('challenge_groups').doc(data['groupId'] as String).snapshots(),
+                  builder: (context, groupSnapshot) {
+                    final group = groupSnapshot.data?.data();
+                    final players = (group?['players'] as List?)?.whereType<Map>().toList() ?? <Map>[];
+                    final joined = (group?['joinedUids'] as List?)?.whereType<String>().toSet() ?? <String>{};
+                    if (players.isEmpty) return const SizedBox.shrink();
+                    return Padding(
+                      padding: const EdgeInsets.only(top: 14, bottom: 4),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        const Text('أعضاء غرفة التحدي', style: TextStyle(fontWeight: FontWeight.w900)),
+                        const SizedBox(height: 10),
+                        Wrap(spacing: 12, runSpacing: 12, alignment: WrapAlignment.center,
+                          children: players.map((raw) {
+                            final p = Map<String, dynamic>.from(raw);
+                            final playerUid = p['uid'] as String? ?? '';
+                            final isJoined = joined.contains(playerUid);
+                            final photo = p['photoUrl'] as String?;
+                            return AnimatedOpacity(
+                              duration: const Duration(milliseconds: 450),
+                              curve: Curves.easeOut,
+                              opacity: isJoined ? 1 : .42,
+                              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                                Stack(children: [
+                                  CircleAvatar(radius: 27, backgroundColor: const Color(0xFFEDE9FF),
+                                    backgroundImage: profileImageProvider(photo),
+                                    child: photo == null || photo.isEmpty ? const Icon(Icons.person, color: violet) : null),
+                                  if (isJoined) const Positioned(right: -1, bottom: -1,
+                                    child: Icon(Icons.check_circle, color: Colors.green, size: 19)),
+                                ]),
+                                const SizedBox(height: 4),
+                                Text(p['name'] as String? ?? 'لاعب', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                                Text(isJoined ? 'انضم' : 'بانتظار الانضمام',
+                                  style: TextStyle(fontSize: 10, color: isJoined ? Colors.green : Colors.black45)),
+                              ]),
+                            );
+                          }).toList()),
+                      ]),
+                    );
+                  },
+                ),
               const SizedBox(height: 12),
               Center(child: Text(hours == 1 ? 'مدة التحدي: ساعة واحدة' : hours == 24 ? 'مدة التحدي: يوم واحد' : 'مدة التحدي: أسبوع', style: const TextStyle(color: Colors.black54))),
               const SizedBox(height: 6),
