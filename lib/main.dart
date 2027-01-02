@@ -915,13 +915,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
   Future<void> playEffect(String file) async {
     if (!soundOn) return;
-    // Platform sounds work even when optional audio files are not bundled.
+    // Use native Android sound effects: no extra downloads or audio assets required.
     try {
-      await SystemSound.play(
-        file == 'complete' || file == 'challenge'
-            ? SystemSoundType.alert
-            : SystemSoundType.click,
-      );
+      final alert = file == 'complete' || file == 'challenge' || file == 'level_up';
+      await SystemSound.play(alert ? SystemSoundType.alert : SystemSoundType.click);
+      if (file == 'complete' || file == 'level_up') {
+        await Future<void>.delayed(const Duration(milliseconds: 130));
+        await SystemSound.play(SystemSoundType.alert);
+      }
     } catch (_) {}
   }
   void beep() { playEffect('tap'); HapticFeedback.selectionClick(); }
@@ -1663,7 +1664,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               const SizedBox(height: 7),
               CircleAvatar(radius: 25, backgroundColor: const Color(0xFFEDE9FF), backgroundImage: profileImageProvider(photo), child: photo == null || photo.isEmpty ? const Icon(Icons.person, color: violet) : null),
             ]));
-            return panel(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            return TweenAnimationBuilder<double>(
+              key: ValueKey('challenge-${doc.id}'),
+              tween: Tween<double>(begin: 0.94, end: 1),
+              duration: const Duration(milliseconds: 420),
+              curve: Curves.easeOutCubic,
+              builder: (context, scale, child) => Opacity(
+                opacity: scale.clamp(0.0, 1.0),
+                child: Transform.scale(scale: scale, child: child),
+              ),
+              child: panel(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Row(children: [
                 player(fromName, fromPhoto),
                 const Padding(padding: EdgeInsets.symmetric(horizontal: 10), child: Text('⚔️', style: TextStyle(fontSize: 27))),
@@ -1695,7 +1705,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 const SizedBox(width: 8),
                 FilledButton.icon(onPressed: () => answerChallenge(doc.id, 'accepted'), icon: const Icon(Icons.check_rounded), label: const Text('قبول التحدي')),
               ]),
-            ]));
+            ])),
+            );
           }),
           ]);
         },
