@@ -569,49 +569,120 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('سجّل الدخول أولًا لإرسال تحدٍ.')));
       return;
     }
-    final nameController = TextEditingController();
+    final searchController = TextEditingController();
     int hours = 24;
-    final result = await showDialog<Map<String, dynamic>>(context: context, builder: (ctx) => StatefulBuilder(
-      builder: (ctx, setDialog) => AlertDialog(
-        title: const Text('تحدي لاعب'),
-        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          TextField(controller: nameController, textDirection: TextDirection.ltr, decoration: const InputDecoration(labelText: 'اسم المستخدم')),
-          const SizedBox(height: 14),
-          const Text('مدة التحدي', style: TextStyle(fontWeight: FontWeight.w600)),
-          const SizedBox(height: 8),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            ChoiceChip(label: const Text('ساعة واحدة'), selected: hours == 1, onSelected: (_) => setDialog(() => hours = 1)),
-            ChoiceChip(label: const Text('يوم واحد'), selected: hours == 24, onSelected: (_) => setDialog(() => hours = 24)),
-            ChoiceChip(label: const Text('أسبوع'), selected: hours == 168, onSelected: (_) => setDialog(() => hours = 168)),
-          ]),
-        ]),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, {'username': nameController.text.trim(), 'hours': hours}), child: const Text('إرسال الدعوة')),
-        ],
+    Map<String, dynamic>? selectedPlayer;
+    final result = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialog) => AlertDialog(
+          title: const Text('اختر لاعبًا للتحدي'),
+          content: SizedBox(
+            width: 440,
+            height: MediaQuery.of(ctx).size.height * .68,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextField(
+                  controller: searchController,
+                  onChanged: (_) => setDialog(() {}),
+                  decoration: InputDecoration(
+                    hintText: 'ابحث بالاسم أو اسم المستخدم',
+                    prefixIcon: const Icon(Icons.search, color: violet),
+                    suffixIcon: searchController.text.isEmpty ? null : IconButton(
+                      icon: const Icon(Icons.close),
+                      onPressed: () { searchController.clear(); setDialog(() {}); },
+                    ),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                const Text('كل أعضاء STUDY RACE', style: TextStyle(fontWeight: FontWeight.bold)),
+                const SizedBox(height: 6),
+                Expanded(
+                  child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                    stream: FirebaseFirestore.instance.collection('profiles').snapshots(),
+                    builder: (context, snapshot) {
+                      if (snapshot.hasError) return const Center(child: Text('تعذر تحميل قائمة اللاعبين.'));
+                      if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+                      final q = searchController.text.trim().toLowerCase();
+                      final players = snapshot.data!.docs.map((doc) => doc.data())
+                        .where((p) => (p['uid'] as String? ?? '').isNotEmpty && p['uid'] != user.uid)
+                        .where((p) {
+                          if (q.isEmpty) return true;
+                          final name = (p['displayName'] as String? ?? '').toLowerCase();
+                          final handle = (p['username'] as String? ?? '').toLowerCase();
+                          return name.contains(q) || handle.contains(q);
+                        }).toList()
+                        ..sort((a, b) => ((a['displayName'] as String? ?? a['username'] as String? ?? '').toLowerCase())
+                          .compareTo((b['displayName'] as String? ?? b['username'] as String? ?? '').toLowerCase()));
+                      if (players.isEmpty) return Center(child: Text(q.isEmpty ? 'لا يوجد لاعبون آخرون حاليًا.' : 'لا توجد نتائج للبحث.'));
+                      return ListView.separated(
+                        itemCount: players.length,
+                        separatorBuilder: (_, __) => const Divider(height: 1),
+                        itemBuilder: (context, index) {
+                          final p = players[index];
+                          final handle = p['username'] as String? ?? 'user';
+                          final display = (p['displayName'] as String?)?.trim().isNotEmpty == true
+                            ? (p['displayName'] as String).trim() : handle;
+                          final isSelected = selectedPlayer?['uid'] == p['uid'];
+                          final photo = p['photoUrl'] as String?;
+                          return ListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            leading: CircleAvatar(
+                              backgroundColor: const Color(0xFFEDE9FF),
+                              backgroundImage: profileImageProvider(photo),
+                              child: photo == null || photo.isEmpty ? const Icon(Icons.person, color: violet) : null,
+                            ),
+                            title: Text(display, style: const TextStyle(fontWeight: FontWeight.bold)),
+                            subtitle: Text('@$handle'),
+                            trailing: Icon(isSelected ? Icons.check_circle : Icons.sports_kabaddi, color: isSelected ? Colors.green : violet),
+                            selected: isSelected,
+                            onTap: () => setDialog(() => selectedPlayer = p),
+                          );
+                        },
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(height: 10),
+                const Text('مدة التحدي', style: TextStyle(fontWeight: FontWeight.w600)),
+                const SizedBox(height: 6),
+                Wrap(spacing: 6, runSpacing: 4, children: [
+                  ChoiceChip(label: const Text('ساعة'), selected: hours == 1, onSelected: (_) => setDialog(() => hours = 1)),
+                  ChoiceChip(label: const Text('يوم'), selected: hours == 24, onSelected: (_) => setDialog(() => hours = 24)),
+                  ChoiceChip(label: const Text('أسبوع'), selected: hours == 168, onSelected: (_) => setDialog(() => hours = 168)),
+                ]),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+            FilledButton.icon(
+              onPressed: selectedPlayer == null ? null : () => Navigator.pop(ctx, {
+                'player': selectedPlayer,
+                'hours': hours,
+              }),
+              icon: const Icon(Icons.send_rounded),
+              label: const Text('إرسال التحدي'),
+            ),
+          ],
+        ),
       ),
-    ));
-    nameController.dispose();
+    );
+    searchController.dispose();
     if (result == null) return;
-    final normalized = (result['username'] as String).toLowerCase();
-    if (!RegExp(r'^[a-z0-9_]{3,18}$').hasMatch(normalized)) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('اكتب اسم مستخدم صحيحًا.')));
-      return;
-    }
+    final targetData = Map<String, dynamic>.from(result['player'] as Map);
+    final targetUid = targetData['uid'] as String? ?? '';
+    if (targetUid.isEmpty || targetUid == user.uid) return;
+    final targetName = targetData['username'] as String? ?? 'player';
     try {
-      final db = FirebaseFirestore.instance;
-      final nameDoc = await db.collection('usernames').doc(normalized).get();
-      final targetUid = nameDoc.data()?['uid'] as String?;
-      if (targetUid == null || targetUid == user.uid) throw StateError('invalid-player');
-      final targetProfile = await db.collection('profiles').doc(targetUid).get();
-      final targetData = targetProfile.data() ?? <String, dynamic>{};
-      final targetName = targetData['username'] as String? ?? normalized;
-      final targetPhoto = targetData['photoUrl'] as String?;
-      await db.collection('challenges').add({
+      await FirebaseFirestore.instance.collection('challenges').add({
         'fromUid': user.uid, 'fromName': username,
         'fromPhotoUrl': profilePhotoUrl ?? user.photoURL,
         'toUid': targetUid, 'toName': targetName,
-        'toPhotoUrl': targetPhoto,
+        'toPhotoUrl': targetData['photoUrl'],
         'members': [user.uid, targetUid],
         'durationHours': result['hours'],
         'status': 'pending',
@@ -620,7 +691,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       playEffect('challenge');
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('وصلت دعوة التحدي للاعب، وفي انتظار القبول أو الرفض 🏁')));
     } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('لم نتمكن من إرسال الدعوة. تأكد من اسم اللاعب وإعدادات Firestore.')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('لم نتمكن من إرسال الدعوة. تحقق من اتصالك وإعدادات Firestore.')));
     }
   }
   Future<void> answerChallenge(String id, String status) async {
