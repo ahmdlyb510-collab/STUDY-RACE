@@ -451,6 +451,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   bool profileReady = false;
   bool completingFocus = false;
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? profileSyncSubscription;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? challengeGroupsSubscription;
+  final Map<String, Set<String>> knownGroupMembers = {};
+  bool challengeGroupsInitialized = false;
   final AudioPlayer audioPlayer = AudioPlayer();
   final modes = ['25 + 5', '30 + 5', '50 + 10', '90 + 15', 'مخصص'];
   int get elapsed => running && startedAt != null ? baseSeconds + (DateTime.now().millisecondsSinceEpoch - startedAt!) ~/ 1000 : baseSeconds;
@@ -940,7 +943,51 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   ];
   Color get accent => Color((products.firstWhere((e) => e['id'] == activeTheme, orElse: () => products.first)['color'] as int));
   @override
-  void initState() { super.initState(); WidgetsBinding.instance.addObserver(this); load(); WidgetsBinding.instance.addPostFrameCallback((_) => registerChatPushToken()); }
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    load();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      registerChatPushToken();
+      listenForChallengeJoins();
+    });
+  }
+  void listenForChallengeJoins() {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+    challengeGroupsSubscription?.cancel();
+    challengeGroupsSubscription = FirebaseFirestore.instance.collection('challenge_groups')
+      .where('members', arrayContains: user.uid).snapshots().listen((snapshot) async {
+        for (final change in snapshot.docChanges) {
+          final data = change.doc.data();
+          if (data == null) continue;
+          final joined = (data['joinedUids'] as List?)?.whereType<String>().toSet() ?? <String>{};
+          final previous = knownGroupMembers[change.doc.id] ?? <String>{};
+          if (challengeGroupsInitialized && change.type == DocumentChangeType.modified) {
+            for (final joinerUid in joined.difference(previous).where((id) => id != user.uid)) {
+              final players = (data['players'] as List?)?.whereType<Map>() ?? const [];
+              String name = 'لاعب جديد';
+              for (final player in players) {
+                if (player['uid'] == joinerUid) { name = player['name'] as String? ?? name; break; }
+              }
+              await sessionNotifications.show(
+                ('${change.doc.id}$joinerUid').hashCode & 0x7fffffff,
+                'انضم لاعب إلى التحدي 🏁', 'انضم $name إلى غرفة التحدي.',
+                const NotificationDetails(android: AndroidNotificationDetails(
+                  'study_race_challenges', 'إشعارات التحديات',
+                  channelDescription: 'تنبيهات انضمام اللاعبين إلى غرف التحدي',
+                  importance: Importance.high, priority: Priority.high,
+                  playSound: true, enableVibration: true,
+                )),
+              );
+              playEffect('start');
+            }
+          }
+          knownGroupMembers[change.doc.id] = joined;
+        }
+        challengeGroupsInitialized = true;
+      }, onError: (_) {});
+  }
 
   Future<void> requestFocusNotificationPermission() async {
     final android = sessionNotifications.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
@@ -2265,7 +2312,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
   }
   @override
-  void dispose() { profileSyncSubscription?.cancel(); ticker?.cancel(); WidgetsBinding.instance.removeObserver(this); audioPlayer.dispose(); super.dispose(); }
+  void dispose() { profileSyncSubscription?.cancel(); challengeGroupsSubscription?.cancel(); ticker?.cancel(); WidgetsBinding.instance.removeObserver(this); audioPlayer.dispose(); super.dispose(); }
   @override
   Widget build(BuildContext context) {
     final pages = [timerPage(), leaderboard(), systems(), shop(), profile()];
