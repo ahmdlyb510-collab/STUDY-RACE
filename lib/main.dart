@@ -120,130 +120,199 @@ class _LaunchScreenState extends State<LaunchScreen> with SingleTickerProviderSt
 
 class AuthGate extends StatefulWidget {
   const AuthGate({super.key});
-  @override
-  State<AuthGate> createState() => _AuthGateState();
+  @override State<AuthGate> createState() => _AuthGateState();
 }
 class _AuthGateState extends State<AuthGate> {
   final nameController = TextEditingController();
   final usernameController = TextEditingController();
-  Uint8List? photoBytes;
-  bool creating = false;
+  bool busy = false;
+  String? errorText;
 
-  Future<void> choosePhoto() async {
-    final picked = await ImagePicker().pickImage(
-      source: ImageSource.gallery, imageQuality: 30, maxWidth: 360, maxHeight: 360);
-    if (picked == null) return;
-    final bytes = await picked.readAsBytes();
-    if (bytes.length > 500000) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('الصورة كبيرة، اختر صورة أصغر.')));
-      return;
-    }
-    if (mounted) setState(() => photoBytes = bytes);
+  String get handle => usernameController.text.trim().toLowerCase();
+  String emailFor(String value) => '${value.toLowerCase()}@study-race.app';
+
+  void showMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
   }
 
-  Future<void> createProfile() async {
+  Future<String?> askPassword({required bool confirm}) async {
+    final pass = TextEditingController();
+    final confirmPass = TextEditingController();
+    final result = await showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        title: Text(confirm ? 'إنشاء كلمة المرور' : 'تسجيل الدخول'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: pass, obscureText: true, textDirection: TextDirection.ltr,
+            decoration: InputDecoration(labelText: 'كلمة المرور', prefixIcon: const Icon(Icons.lock_outline), border: OutlineInputBorder(borderRadius: BorderRadius.circular(15)))),
+          if (confirm) ...[
+            const SizedBox(height: 12),
+            TextField(controller: confirmPass, obscureText: true, textDirection: TextDirection.ltr,
+              decoration: InputDecoration(labelText: 'تأكيد كلمة المرور', prefixIcon: const Icon(Icons.verified_user_outlined), border: OutlineInputBorder(borderRadius: BorderRadius.circular(15)))),
+          ],
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+          FilledButton(onPressed: () {
+            if (pass.text.length < 6) {
+              ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(content: Text('كلمة المرور يجب أن تكون 6 أحرف على الأقل.')));
+              return;
+            }
+            if (confirm && pass.text != confirmPass.text) {
+              ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(content: Text('كلمتا المرور غير متطابقتين.')));
+              return;
+            }
+            Navigator.pop(ctx, pass.text);
+          }, child: Text(confirm ? 'حفظ وإنشاء الحساب' : 'دخول')),
+        ],
+      ),
+    );
+    pass.dispose();
+    confirmPass.dispose();
+    return result;
+  }
+
+  bool validateIdentity({required bool needsName}) {
     final name = nameController.text.trim();
-    final handle = usernameController.text.trim().toLowerCase();
-    if (name.length < 2 || name.length > 30) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('اكتب اسمًا من حرفين إلى 30 حرفًا.')));
-      return;
+    final h = handle;
+    if (needsName && (name.length < 2 || name.length > 30)) {
+      showMessage('اكتب اسمًا من حرفين إلى 30 حرفًا.');
+      return false;
     }
-    if (!RegExp(r'^[a-z0-9_]{3,18}$').hasMatch(handle)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('اسم المستخدم: 3-18 حرفًا إنجليزيًا أو رقمًا أو _.')));
-      return;
+    if (!RegExp(r'^[a-z0-9_]{3,18}$').hasMatch(h)) {
+      showMessage('اسم المستخدم يجب أن يكون 3-18 حرفًا إنجليزيًا أو رقمًا أو _.');
+      return false;
     }
-    setState(() => creating = true);
+    return true;
+  }
+
+  Future<void> createAccount() async {
+    if (busy || !validateIdentity(needsName: true)) return;
+    setState(() { busy = true; errorText = null; });
     try {
-      final credential = await FirebaseAuth.instance.signInAnonymously();
+      final usernameRef = FirebaseFirestore.instance.collection('usernames').doc(handle);
+      final taken = await usernameRef.get();
+      if (taken.exists) {
+        showMessage('اسم المستخدم مستخدم بالفعل. اضغط تسجيل الدخول واكتب كلمة مرور حسابك.');
+        return;
+      }
+      final password = await askPassword(confirm: true);
+      if (password == null) return;
+      final credential = await FirebaseAuth.instance.createUserWithEmailAndPassword(
+        email: emailFor(handle), password: password);
       final user = credential.user!;
       final db = FirebaseFirestore.instance;
-      final profileRef = db.collection('profiles').doc(user.uid);
-      final usernameRef = db.collection('usernames').doc(handle);
-      final photoUrl = photoBytes == null ? null : 'data:image/jpeg;base64,${base64Encode(photoBytes!)}';
       await db.runTransaction((tx) async {
         final existing = await tx.get(usernameRef);
         if (existing.exists) throw StateError('username-taken');
         tx.set(usernameRef, {'uid': user.uid});
-        tx.set(profileRef, {
-          'uid': user.uid,
-          'username': handle,
-          'usernameLower': handle,
-          'displayName': name,
-          'schoolGrade': '',
-          'photoUrl': photoUrl,
-          'createdAt': FieldValue.serverTimestamp(),
+        tx.set(db.collection('profiles').doc(user.uid), {
+          'uid': user.uid, 'username': handle, 'usernameLower': handle,
+          'displayName': nameController.text.trim(), 'schoolGrade': '',
+          'photoUrl': null, 'createdAt': FieldValue.serverTimestamp(),
           'totalSeconds': 0,
         });
       });
+      await user.updateDisplayName(nameController.text.trim());
     } on StateError {
       await FirebaseAuth.instance.signOut();
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('اسم المستخدم مستخدم بالفعل، اختر اسمًا آخر.')));
-    } catch (error) {
+      showMessage('اسم المستخدم تم حجزه للتو. اختر اسمًا آخر.');
+    } on FirebaseAuthException catch (e) {
+      showMessage(e.code == 'email-already-in-use'
+        ? 'اسم المستخدم مستخدم بالفعل. سجّل الدخول بدل إنشاء حساب جديد.'
+        : 'تعذر إنشاء الحساب: ${e.message ?? e.code}');
+    } catch (e) {
       await FirebaseAuth.instance.signOut();
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('تعذر إنشاء الحساب: $error')));
+      showMessage('تعذر إنشاء الحساب. حاول مرة أخرى.');
     } finally {
-      if (mounted) setState(() => creating = false);
+      if (mounted) setState(() => busy = false);
     }
   }
 
-  @override
-  void dispose() {
-    nameController.dispose();
-    usernameController.dispose();
-    super.dispose();
+  Future<void> login() async {
+    if (busy || !validateIdentity(needsName: false)) return;
+    setState(() { busy = true; errorText = null; });
+    try {
+      final password = await askPassword(confirm: false);
+      if (password == null) return;
+      await FirebaseAuth.instance.signInWithEmailAndPassword(
+        email: emailFor(handle), password: password);
+    } on FirebaseAuthException catch (e) {
+      showMessage(e.code == 'user-not-found' || e.code == 'wrong-password' || e.code == 'invalid-credential'
+        ? 'اسم المستخدم أو كلمة المرور غير صحيحة.'
+        : 'تعذر تسجيل الدخول: ${e.message ?? e.code}');
+    } catch (_) {
+      showMessage('تعذر تسجيل الدخول. تحقق من الاتصال وحاول مجددًا.');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
   }
 
-  @override
-  Widget build(BuildContext context) => StreamBuilder<User?>(
+  InputDecoration fieldDecoration(String label, IconData icon) => InputDecoration(
+    labelText: label, prefixIcon: Icon(icon, color: violet),
+    filled: true, fillColor: const Color(0xFFF6F5FF),
+    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+    border: OutlineInputBorder(borderRadius: BorderRadius.circular(17), borderSide: BorderSide.none),
+    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(17), borderSide: const BorderSide(color: Color(0xFFE7E4F5))),
+    focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(17), borderSide: const BorderSide(color: violet, width: 1.7)),
+  );
+
+  @override void dispose() {
+    nameController.dispose(); usernameController.dispose(); super.dispose();
+  }
+
+  @override Widget build(BuildContext context) => StreamBuilder<User?>(
     stream: FirebaseAuth.instance.authStateChanges(),
     builder: (context, snapshot) {
-      if (creating || snapshot.connectionState == ConnectionState.waiting) {
-        return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      if (busy || snapshot.connectionState == ConnectionState.waiting) {
+        return const Scaffold(backgroundColor: Color(0xFFF5F6FC), body: Center(child: CircularProgressIndicator()));
       }
       if (snapshot.data != null) return const HomePage();
       return Scaffold(
-        backgroundColor: const Color(0xFF10265C),
+        backgroundColor: const Color(0xFFF5F6FC),
         body: SafeArea(child: Center(child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Icon(Icons.menu_book_rounded, size: 68, color: Color(0xFFFFC83D)),
-            const SizedBox(height: 12),
-            const Text('STUDY RACE', style: TextStyle(color: Colors.white, fontSize: 29, fontWeight: FontWeight.w900)),
-            const SizedBox(height: 8),
-            const Text('أنشئ ملفك وابدأ المنافسة', style: TextStyle(color: Colors.white70, fontSize: 16)),
-            const SizedBox(height: 22),
-            GestureDetector(
-              onTap: choosePhoto,
-              child: CircleAvatar(
-                radius: 43,
-                backgroundColor: Colors.white,
-                backgroundImage: photoBytes == null ? null : MemoryImage(photoBytes!),
-                child: photoBytes == null ? const Icon(Icons.add_a_photo, size: 30, color: Color(0xFF10265C)) : null,
-              ),
-            ),
-            const SizedBox(height: 8),
-            const Text('اضغط لإضافة صورتك (اختياري)', style: TextStyle(color: Colors.white70)),
-            const SizedBox(height: 16),
-            TextField(controller: nameController, maxLength: 30,
-              decoration: const InputDecoration(filled: true, fillColor: Colors.white, labelText: 'اسمك الظاهر', border: OutlineInputBorder())),
-            const SizedBox(height: 8),
-            TextField(controller: usernameController, maxLength: 18,
-              textDirection: TextDirection.ltr,
-              decoration: const InputDecoration(filled: true, fillColor: Colors.white, labelText: 'اسم المستخدم', hintText: 'yousef_7', border: OutlineInputBorder())),
-            const SizedBox(height: 14),
-            SizedBox(width: double.infinity, child: FilledButton(
-              onPressed: creating ? null : createProfile,
-              style: FilledButton.styleFrom(backgroundColor: const Color(0xFFFFC83D), foregroundColor: const Color(0xFF10265C), padding: const EdgeInsets.symmetric(vertical: 15)),
-              child: const Text('إنشاء الحساب والدخول', style: TextStyle(fontWeight: FontWeight.bold))),
-            ),
-            const SizedBox(height: 10),
-            const Text('لا تحتاج إلى حساب Google أو بريد إلكتروني.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white60, fontSize: 12)),
-          ]),
+          padding: const EdgeInsets.all(22),
+          child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 440), child: Card(
+            elevation: 0, color: Colors.white,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28), side: const BorderSide(color: Color(0xFFE9E7F2))),
+            child: Padding(padding: const EdgeInsets.all(24), child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Container(width: 76, height: 76, decoration: BoxDecoration(
+                gradient: const LinearGradient(colors: [Color(0xFF10265C), Color(0xFF7257F5)]),
+                borderRadius: BorderRadius.circular(23)),
+                child: const Icon(Icons.menu_book_rounded, color: Colors.white, size: 43)),
+              const SizedBox(height: 16),
+              const Text('STUDY RACE', style: TextStyle(fontSize: 27, fontWeight: FontWeight.w900, color: Color(0xFF172342), letterSpacing: 1)),
+              const SizedBox(height: 5),
+              const Text('ذاكر • نافس • ارتقِ', style: TextStyle(color: Colors.black54, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 26),
+              TextField(controller: nameController, maxLength: 30,
+                decoration: fieldDecoration('NAME', Icons.person_outline)),
+              const SizedBox(height: 8),
+              TextField(controller: usernameController, maxLength: 18,
+                textDirection: TextDirection.ltr, textCapitalization: TextCapitalization.none,
+                autocorrect: false, onChanged: (_) { if (mounted) setState(() {}); },
+                decoration: fieldDecoration('USERNAME', Icons.alternate_email)),
+              const SizedBox(height: 12),
+              SizedBox(width: double.infinity, height: 52, child: FilledButton.icon(
+                onPressed: busy ? null : login,
+                icon: const Icon(Icons.login_rounded),
+                label: const Text('تسجيل دخول', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                style: FilledButton.styleFrom(backgroundColor: const Color(0xFF10265C), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+              )),
+              const SizedBox(height: 11),
+              SizedBox(width: double.infinity, height: 52, child: OutlinedButton.icon(
+                onPressed: busy ? null : createAccount,
+                icon: const Icon(Icons.person_add_alt_1_rounded),
+                label: const Text('إنشاء حساب', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                style: OutlinedButton.styleFrom(foregroundColor: violet, side: const BorderSide(color: Color(0xFFDCD6FF)), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+              )),
+              const SizedBox(height: 14),
+              const Text('اسم المستخدم من 3 إلى 18 حرفًا إنجليزيًا أو رقمًا أو _', textAlign: TextAlign.center, style: TextStyle(fontSize: 11, color: Colors.black45)),
+            ])),
+          )),
         ))),
       );
     },
