@@ -440,6 +440,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   String chestClaimedDay = '';
   List<String> inventory = [];
   String activeTheme = 'violet';
+  String activeFrame = 'none';
   String username = 'YOUSEF';
   String displayName = '';
   String schoolGrade = '';
@@ -1034,6 +1035,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     chestClaimedDay = p.getString('chestClaimedDay') ?? '';
     inventory = p.getStringList('inventory') ?? [];
     activeTheme = p.getString('activeTheme') ?? 'violet';
+    activeFrame = p.getString('activeFrame') ?? 'none';
     mode = p.getString('mode') ?? '50 + 10';
     customFocusSeconds = p.getInt('customFocusSeconds') ?? 2700;
     customBreakSeconds = p.getInt('customBreakSeconds') ?? 600;
@@ -1162,6 +1164,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     await p.setString('chestClaimedDay', chestClaimedDay);
     await p.setStringList('inventory', inventory);
     await p.setString('activeTheme', activeTheme);
+    await p.setString('activeFrame', activeFrame);
     await p.setString('mode', mode);
     await p.setInt('customFocusSeconds', customFocusSeconds);
     await p.setInt('customBreakSeconds', customBreakSeconds);
@@ -2223,11 +2226,61 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     ]);
   }
 
+  static const profileFrames = <String, Map<String, dynamic>>{
+    'none': {'name': 'بدون إطار', 'colors': <int>[]},
+    'gold': {'name': 'الإطار الذهبي', 'colors': <int>[0xFFFFD54F, 0xFFFF8F00]},
+    'violet': {'name': 'إطار ملكي', 'colors': <int>[0xFFB388FF, 0xFF651FFF]},
+    'mint': {'name': 'إطار النخبة', 'colors': <int>[0xFF80CBC4, 0xFF00897B]},
+    'fire': {'name': 'إطار اللهب', 'colors': <int>[0xFFFF8A65, 0xFFD84315]},
+  };
+
+  Future<void> chooseProfileFrame() async {
+    final selected = await showModalBottomSheet<String>(
+      context: context, backgroundColor: Colors.transparent,
+      builder: (ctx) => Container(
+        padding: const EdgeInsets.all(18),
+        decoration: const BoxDecoration(color: Colors.white, borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('إطارات الصورة الشخصية', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 12),
+          ...profileFrames.entries.map((entry) => ListTile(
+            leading: _framePreview(entry.key, 22),
+            title: Text(entry.value['name'] as String),
+            trailing: activeFrame == entry.key ? const Icon(Icons.check_circle, color: violet) : null,
+            onTap: () => Navigator.pop(ctx, entry.key),
+          )),
+        ]),
+      ),
+    );
+    if (selected == null || !mounted) return;
+    setState(() => activeFrame = selected);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('activeFrame', selected);
+    final user = FirebaseAuth.instance.currentUser;
+    if (user != null) {
+      await FirebaseFirestore.instance.collection('profiles').doc(user.uid)
+          .set({'uid': user.uid, 'selectedFrame': selected}, SetOptions(merge: true));
+    }
+  }
+
+  Widget _framePreview(String id, double radius) {
+    final colors = (profileFrames[id]?['colors'] as List<int>?) ?? <int>[];
+    return Container(
+      width: radius * 2 + 8, height: radius * 2 + 8,
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(shape: BoxShape.circle,
+        gradient: colors.isEmpty ? null : LinearGradient(colors: colors.map((v) => Color(v)).toList()),
+        border: colors.isEmpty ? Border.all(color: Colors.black26, width: 1.5) : null),
+      child: CircleAvatar(radius: radius, backgroundColor: const Color(0xFFEDE9FF),
+        child: const Icon(Icons.person, color: violet)),
+    );
+  }
+
   Widget profile() {
     final user = FirebaseAuth.instance.currentUser;
     return ListView(padding: const EdgeInsets.all(18), children: [
     panel(child: Column(children: [
-      GestureDetector(onTap: user == null ? null : changeProfilePhoto, child: Stack(alignment: Alignment.bottomRight, children: [CircleAvatar(radius: 48, backgroundColor: accent.withOpacity(.13), backgroundImage: profileImageProvider(profilePhotoUrl ?? user?.photoURL), child: (profilePhotoUrl ?? user?.photoURL) == null ? Icon(Icons.person, size: 48, color: accent) : null), if (user != null) const CircleAvatar(radius: 15, backgroundColor: violet, child: Icon(Icons.camera_alt, size: 16, color: Colors.white))])),
+      Stack(alignment: Alignment.bottomRight, children: [GestureDetector(onTap: user == null ? null : changeProfilePhoto, child: Container(padding: const EdgeInsets.all(4), decoration: BoxDecoration(shape: BoxShape.circle, gradient: (profileFrames[activeFrame]?['colors'] as List<int>?)?.isNotEmpty == true ? LinearGradient(colors: (profileFrames[activeFrame]!['colors'] as List<int>).map((v) => Color(v)).toList()) : null, border: activeFrame == 'none' ? Border.all(color: Colors.black12, width: 2) : null), child: CircleAvatar(radius: 44, backgroundColor: accent.withOpacity(.13), backgroundImage: profileImageProvider(profilePhotoUrl ?? user?.photoURL), child: (profilePhotoUrl ?? user?.photoURL) == null ? Icon(Icons.person, size: 48, color: accent) : null))), if (user != null) Positioned(bottom: 0, right: 0, child: const CircleAvatar(radius: 15, backgroundColor: violet, child: Icon(Icons.camera_alt, size: 16, color: Colors.white)))]),
       const SizedBox(height: 12),
       Text(displayName.isEmpty ? (user?.displayName ?? username) : displayName, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
       Text('@$username${username.toUpperCase() == 'YOUSEF' ? ' 🔨' : ''}', style: const TextStyle(color: Colors.black54)),
@@ -2244,6 +2297,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     const SizedBox(height: 12),
     panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       const Text('إنجازاتك', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
+       const SizedBox(height: 8),
+       SizedBox(width: double.infinity, child: OutlinedButton.icon(onPressed: chooseProfileFrame, icon: const Icon(Icons.workspace_premium_outlined), label: const Text('اختيار إطار الصورة الشخصية'))),
       const SizedBox(height: 8),
       ...achievementBadges({
         'sessionCount': history.length,
