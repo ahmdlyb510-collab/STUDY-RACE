@@ -2567,9 +2567,10 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
     try {
       if (!recording) {
         if (!await recorder.hasPermission()) {
-          throw StateError('اسمح للتطبيق باستخدام الميكروفون لتسجيل الفويس.');
+          throw StateError('اسمح للتطبيق باستخدام الميكروفون لتسجيل الرسالة الصوتية.');
         }
-        final path = '\${Directory.systemTemp.path}/study_race_voice_\${DateTime.now().millisecondsSinceEpoch}.m4a';
+        final tempDir = await Directory.systemTemp.createTemp('study_race_voice_');
+        final path = '${tempDir.path}/voice.m4a';
         await recorder.start(
           const RecordConfig(encoder: AudioEncoder.aacLc, bitRate: 24000, sampleRate: 16000),
           path: path,
@@ -2587,7 +2588,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
     } catch (e) {
       if (mounted) {
         setState(() { recording = false; busy = false; });
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذر تسجيل/إرسال الفويس: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذر تسجيل/إرسال الرسالة الصوتية: $e')));
       }
     } finally {
       if (mounted && busy) setState(() => busy = false);
@@ -2791,7 +2792,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
             _chatAction(Icons.image_rounded, 'صورة', busy ? null : _pickImage),
             _chatAction(Icons.videocam_rounded, 'فيديو', busy ? null : _pickVideo),
             _chatAction(recording ? Icons.stop_circle_rounded : Icons.mic_rounded,
-              recording ? 'إيقاف' : 'صوت', busy ? null : _toggleRecording, active: recording),
+              recording ? 'إيقاف' : 'رسالة صوتية', busy ? null : _toggleRecording, active: recording),
             Expanded(child: Container(
               decoration: BoxDecoration(color: const Color(0xFFF4F5FA),
                 borderRadius: BorderRadius.circular(25),
