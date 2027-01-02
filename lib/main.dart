@@ -1018,6 +1018,42 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> addPasswordToCurrentAccount() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null || !user.isAnonymous) return;
+    final pass = TextEditingController();
+    final confirm = TextEditingController();
+    final password = await showDialog<String>(context: context, builder: (ctx) => AlertDialog(
+      title: const Text('حماية حسابك بكلمة مرور'),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        const Text('سيظل حسابك ووقتك ونقاطك كما هي. اختر كلمة مرور لتسجيل الدخول لاحقًا باسم المستخدم نفسه.'),
+        const SizedBox(height: 12),
+        TextField(controller: pass, obscureText: true, decoration: const InputDecoration(labelText: 'كلمة المرور')),
+        TextField(controller: confirm, obscureText: true, decoration: const InputDecoration(labelText: 'تأكيد كلمة المرور')),
+      ]),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+        FilledButton(onPressed: () {
+          if (pass.text.length < 6 || pass.text != confirm.text) {
+            ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(content: Text('تأكد من تطابق كلمتي المرور وأنهما 6 أحرف على الأقل.')));
+            return;
+          }
+          Navigator.pop(ctx, pass.text);
+        }, child: const Text('حفظ كلمة المرور')),
+      ],
+    ));
+    pass.dispose(); confirm.dispose();
+    if (password == null) return;
+    try {
+      final credential = EmailAuthProvider.credential(email: '${username.toLowerCase()}@study-race.app', password: password);
+      await user.linkWithCredential(credential);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تمت إضافة كلمة المرور لحسابك بنجاح. بياناتك ونتائجك محفوظة.')));
+      if (mounted) setState(() {});
+    } on FirebaseAuthException catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.code == 'credential-already-in-use' ? 'كلمة المرور أو اسم المستخدم مرتبط بحساب آخر.' : 'تعذر إضافة كلمة المرور: ${e.message ?? e.code}')));
+    }
+  }
+
   Future<void> signOut() async {
     await FirebaseAuth.instance.signOut();
     if (mounted) setState(() {});
@@ -1242,6 +1278,19 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             if (uid.isEmpty) continue;
             final row = totals.putIfAbsent(uid, () => {'uid': uid, 'username': data['username'] ?? 'مستخدم', 'seconds': 0});
             row['seconds'] = (row['seconds'] as int) + ((data['seconds'] as num?)?.toInt() ?? 0);
+          }
+          if (running && startedAt != null) {
+            final began = DateTime.fromMillisecondsSinceEpoch(startedAt!);
+            final inPeriod = period == 'اليوم'
+              ? began.year == now.year && began.month == now.month && began.day == now.day
+              : period == 'الأسبوع'
+                ? !began.isAfter(now) && now.difference(began).inDays < 7
+                : began.year == now.year && began.month == now.month;
+            if (inPeriod) {
+              final live = elapsed - baseSeconds;
+              final row = totals.putIfAbsent(user.uid, () => {'uid': user.uid, 'username': username, 'seconds': 0});
+              row['seconds'] = (row['seconds'] as int) + live;
+            }
           }
           final rows = totals.values.toList()..sort((a,b) => (b['seconds'] as int).compareTo(a['seconds'] as int));
           final myIndex = rows.indexWhere((e) => e['uid'] == user.uid);
@@ -1476,8 +1525,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           label: const Text('إنشاء حساب'),
         )),
       ] else ...[
-        Text(user.displayName ?? 'تم تسجيل الدخول', style: const TextStyle(fontWeight: FontWeight.w600)),
-        Text(user.email ?? '', style: const TextStyle(color: Colors.black54)),
+        Text(displayName.isNotEmpty ? displayName : (user.displayName ?? 'تم تسجيل الدخول'), style: const TextStyle(fontWeight: FontWeight.w600)),
+        Text('@$username', style: const TextStyle(color: Colors.black54)),
+        if (user.isAnonymous) ...[
+          const SizedBox(height: 8),
+          SizedBox(width: double.infinity, child: FilledButton.icon(
+            onPressed: addPasswordToCurrentAccount,
+            icon: const Icon(Icons.lock_outline),
+            label: const Text('إضافة كلمة مرور لحسابي الحالي'),
+          )),
+        ],
         const SizedBox(height: 10),
         SizedBox(width: double.infinity, child: OutlinedButton.icon(
           onPressed: signOut,
