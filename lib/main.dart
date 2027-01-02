@@ -1198,20 +1198,72 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           const Text('مساحة إنجازك', style: TextStyle(color: Colors.white70, fontSize: 15)),
           IconButton(onPressed: () async { setState(() => soundOn = !soundOn); await persist(); beep(); }, icon: Icon(soundOn ? Icons.volume_up_rounded : Icons.volume_off_rounded, color: Colors.white)),
         ]),
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
         const Text('وقت المذاكرة', style: TextStyle(color: Colors.white70)),
-        const SizedBox(height: 8),
-        AnimatedSwitcher(
-          duration: const Duration(milliseconds: 220),
-          switchInCurve: Curves.easeOutBack,
-          transitionBuilder: (child, animation) => FadeTransition(
-            opacity: animation,
-            child: ScaleTransition(scale: Tween<double>(begin: .94, end: 1).animate(animation), child: child),
+        const SizedBox(height: 12),
+        SizedBox(
+          width: 204,
+          height: 204,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              SizedBox(
+                width: 194,
+                height: 194,
+                child: CircularProgressIndicator(
+                  value: target == null ? 0 : (elapsed / target!).clamp(0.0, 1.0),
+                  strokeWidth: 9,
+                  strokeCap: StrokeCap.round,
+                  backgroundColor: Colors.white24,
+                  valueColor: const AlwaysStoppedAnimation<Color>(mint),
+                ),
+              ),
+              Container(
+                width: 174,
+                height: 174,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Colors.white.withOpacity(.08),
+                  border: Border.all(color: Colors.white.withOpacity(.12)),
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 180),
+                      transitionBuilder: (child, animation) => FadeTransition(
+                        opacity: animation,
+                        child: ScaleTransition(
+                          scale: Tween<double>(begin: .96, end: 1).animate(animation),
+                          child: child,
+                        ),
+                      ),
+                      child: Text(
+                        fmt(elapsed),
+                        key: ValueKey(fmt(elapsed)),
+                        style: const TextStyle(color: Colors.white, fontSize: 29, fontWeight: FontWeight.w900, letterSpacing: 1),
+                      ),
+                    ),
+                    const SizedBox(height: 7),
+                    Text(
+                      target == null ? 'جلسة مفتوحة' : elapsed >= target! ? 'اكتمل التركيز!' : 'متبقي ${fmt(target! - elapsed)}',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w600),
+                    ),
+                    if (target != null) ...[
+                      const SizedBox(height: 5),
+                      Text(
+                        '${((elapsed / target!) * 100).clamp(0, 100).round()}%',
+                        style: const TextStyle(color: mint, fontWeight: FontWeight.w800, fontSize: 13),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
           ),
-          child: Text(fmt(elapsed), key: ValueKey(fmt(elapsed)),
-            style: const TextStyle(color: Colors.white, fontSize: 42, fontWeight: FontWeight.w800, letterSpacing: 1)),
         ),
-        const SizedBox(height: 22),
+        const SizedBox(height: 18),
         Row(children: [
           Expanded(child: FilledButton.icon(style: FilledButton.styleFrom(backgroundColor: mint, foregroundColor: ink, padding: const EdgeInsets.symmetric(vertical: 14)),
             onPressed: running ? pause : start, icon: Icon(running ? Icons.pause_rounded : Icons.play_arrow_rounded),
