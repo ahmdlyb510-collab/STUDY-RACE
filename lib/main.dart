@@ -947,9 +947,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       final batch = FirebaseFirestore.instance.batch();
       final groupRef = FirebaseFirestore.instance.collection('challenge_groups').doc(groupId);
       final groupPlayers = <Map<String, dynamic>>[
-        {'uid': user.uid, 'name': username, 'photoUrl': profilePhotoUrl ?? user.photoURL},
+        {'uid': user.uid, 'name': username, 'photoUrl': profilePhotoUrl ?? user.photoURL, 'selectedFrame': activeFrame},
         ...eligibleTargets.map((p) => {
           'uid': p['uid'], 'name': p['username'] ?? 'لاعب', 'photoUrl': p['photoUrl'],
+          'selectedFrame': p['selectedFrame'] ?? 'none',
         }),
       ];
       batch.set(groupRef, {
@@ -2245,9 +2246,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                               opacity: isJoined ? 1 : .42,
                               child: Column(mainAxisSize: MainAxisSize.min, children: [
                                 Stack(children: [
-                                  CircleAvatar(radius: 27, backgroundColor: const Color(0xFFEDE9FF),
+                                  profileFrameWidget(p['selectedFrame'] as String? ?? 'none', 27, CircleAvatar(radius: 27, backgroundColor: const Color(0xFFEDE9FF),
                                     backgroundImage: profileImageProvider(photo),
-                                    child: photo == null || photo.isEmpty ? const Icon(Icons.person, color: violet) : null),
+                                    child: photo == null || photo.isEmpty ? const Icon(Icons.person, color: violet) : null)),
                                   if (isJoined) const Positioned(right: -1, bottom: -1,
                                     child: Icon(Icons.check_circle, color: Colors.green, size: 19)),
                                 ]),
