@@ -2028,8 +2028,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         builder: (context, snapshot) {
           if (snapshot.hasError) return panel(child: const Text('تعذر تحميل التحديات. تحقق من قواعد Firestore.'));
           if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
-          final docs = snapshot.data!.docs.toList()
+          final sortedDocs = snapshot.data!.docs.toList()
             ..sort((a, b) => ((b.data()['createdAt'] as Timestamp?)?.millisecondsSinceEpoch ?? 0).compareTo((a.data()['createdAt'] as Timestamp?)?.millisecondsSinceEpoch ?? 0));
+          final seenGroups = <String>{};
+          final docs = sortedDocs.where((doc) {
+            final groupId = doc.data()['groupId'] as String?;
+            return groupId == null || seenGroups.add(groupId);
+          }).toList();
           if (docs.isEmpty) return panel(child: const Text('لا توجد تحديات بعد. أرسل أول دعوة!'));
           final uid = FirebaseAuth.instance.currentUser!.uid;
           final pendingCount = docs.where((d) => d.data()['status'] == 'pending').length;
