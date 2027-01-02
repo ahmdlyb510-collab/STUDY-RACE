@@ -2887,6 +2887,23 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
     }
   }
 
+  Future<void> _sendVoiceMessage(Uint8List bytes) async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) throw StateError('سجّل الدخول أولًا.');
+    const label = '🎤 رسالة صوتية';
+    await msgs.add({
+      'senderUid': user.uid,
+      'type': 'voice',
+      'data': base64Encode(bytes),
+      'mimeType': 'audio/mp4',
+      'fileName': 'voice.m4a',
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+    await FirebaseFirestore.instance.collection('conversations').doc(widget.id)
+        .update({'lastMessage': label, 'lastAt': FieldValue.serverTimestamp()});
+    try { await sendChatPush(widget.id, label); } catch (_) {}
+  }
+
   Future<void> _toggleRecording() async {
     if (busy) return;
     try {
@@ -2907,7 +2924,10 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
         if (path == null) throw StateError('لم يتم حفظ التسجيل.');
         final bytes = await File(path).readAsBytes();
         if (bytes.isEmpty) throw StateError('التسجيل فارغ. تأكد من السماح باستخدام الميكروفون.');
-        await _saveMedia(type: 'voice', bytes: bytes, mimeType: 'audio/mp4', fileName: 'voice.m4a');
+        if (bytes.length > 620 * 1024) {
+          throw StateError('التسجيل طويل جدًا. أوقف التسجيل بعد مدة أقصر ثم أرسله.');
+        }
+        await _sendVoiceMessage(bytes);
         try { await File(path).delete(); } catch (_) {}
         if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم إرسال الرسالة الصوتية.')));
       }
