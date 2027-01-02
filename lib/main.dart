@@ -830,9 +830,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
   Future<void> playEffect(String file) async {
     if (!soundOn) return;
+    // Platform sounds work even when optional audio files are not bundled.
     try {
-      await audioPlayer.stop();
-      await audioPlayer.play(AssetSource('audio/$file.wav'), volume: .85);
+      await SystemSound.play(
+        file == 'complete' || file == 'challenge'
+            ? SystemSoundType.alert
+            : SystemSoundType.click,
+      );
     } catch (_) {}
   }
   void beep() { playEffect('tap'); HapticFeedback.selectionClick(); }
@@ -1248,6 +1252,32 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     })).toList()),
     const SizedBox(height: 12),
     panel(child: Row(children: [Icon(Icons.stars_rounded, color: accent), const SizedBox(width: 10), Expanded(child: Text('رصيدك: $points نقطة', style: const TextStyle(fontWeight: FontWeight.bold)))])),
+    const SizedBox(height: 10),
+    panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        const Icon(Icons.flag_rounded, color: violet),
+        const SizedBox(width: 9),
+        const Expanded(child: Text('مهمة اليوم', style: TextStyle(fontWeight: FontWeight.bold))),
+        Text('${(todaySeconds ~/ 60).clamp(0, 60)}/60 دقيقة', style: const TextStyle(fontWeight: FontWeight.w800, color: violet)),
+      ]),
+      const SizedBox(height: 8),
+      ClipRRect(
+        borderRadius: BorderRadius.circular(20),
+        child: LinearProgressIndicator(
+          value: (todaySeconds / 3600).clamp(0.0, 1.0),
+          minHeight: 10,
+          backgroundColor: const Color(0xFFEDE9FF),
+          color: mint,
+        ),
+      ),
+      const SizedBox(height: 7),
+      Text(
+        todaySeconds >= 3600
+            ? 'اكتمل هدف الساعة! استمر على وتيرتك 👏'
+            : 'باقي ${fmt(3600 - todaySeconds)} لإكمال هدف الساعة.',
+        style: const TextStyle(color: Colors.black54, fontSize: 12),
+      ),
+    ])),
     const SizedBox(height: 10),
     panel(child: const Row(children: [Icon(Icons.save_outlined, color: violet), SizedBox(width: 10), Expanded(child: Text('يُحفظ وقتك على هذا الجهاز تلقائيًا، حتى بعد إغلاق التطبيق.'))])),
   ]);
