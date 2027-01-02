@@ -678,14 +678,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (targetUid.isEmpty || targetUid == user.uid) return;
     final targetName = targetData['username'] as String? ?? 'player';
     try {
-      final existingPending = await FirebaseFirestore.instance
+      final sentChallenges = await FirebaseFirestore.instance
           .collection('challenges')
           .where('fromUid', isEqualTo: user.uid)
-          .where('toUid', isEqualTo: targetUid)
-          .where('status', isEqualTo: 'pending')
-          .limit(1)
           .get();
-      if (existingPending.docs.isNotEmpty) {
+      final hasPendingInvite = sentChallenges.docs.any((doc) {
+        final data = doc.data();
+        return data['toUid'] == targetUid && data['status'] == 'pending';
+      });
+      if (hasPendingInvite) {
         if (mounted) ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('لديك دعوة تحدٍ معلّقة لهذا اللاعب بالفعل.')),
         );
@@ -1622,7 +1623,33 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             ..sort((a, b) => ((b.data()['createdAt'] as Timestamp?)?.millisecondsSinceEpoch ?? 0).compareTo((a.data()['createdAt'] as Timestamp?)?.millisecondsSinceEpoch ?? 0));
           if (docs.isEmpty) return panel(child: const Text('لا توجد تحديات بعد. أرسل أول دعوة!'));
           final uid = FirebaseAuth.instance.currentUser!.uid;
-          return Column(children: docs.map((doc) {
+          final pendingCount = docs.where((d) => d.data()['status'] == 'pending').length;
+          final acceptedCount = docs.where((d) => d.data()['status'] == 'accepted').length;
+          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Row(children: [
+              Expanded(child: panel(child: Column(children: [
+                const Icon(Icons.hourglass_top_rounded, color: Color(0xFFB7791F)),
+                const SizedBox(height: 4),
+                Text('$pendingCount', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
+                const Text('معلّق', style: TextStyle(fontSize: 12, color: Colors.black54)),
+              ]))),
+              const SizedBox(width: 8),
+              Expanded(child: panel(child: Column(children: [
+                const Icon(Icons.flag_rounded, color: violet),
+                const SizedBox(height: 4),
+                Text('${docs.length}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
+                const Text('كل التحديات', style: TextStyle(fontSize: 12, color: Colors.black54)),
+              ]))),
+              const SizedBox(width: 8),
+              Expanded(child: panel(child: Column(children: [
+                const Icon(Icons.check_circle_rounded, color: Colors.green),
+                const SizedBox(height: 4),
+                Text('$acceptedCount', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
+                const Text('مقبول', style: TextStyle(fontSize: 12, color: Colors.black54)),
+              ]))),
+            ]),
+            const SizedBox(height: 4),
+            ...docs.map((doc) {
             final data = doc.data();
             final incoming = data['toUid'] == uid;
             final fromName = data['fromName'] as String? ?? 'لاعب';
@@ -1645,14 +1672,32 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               const SizedBox(height: 12),
               Center(child: Text(hours == 1 ? 'مدة التحدي: ساعة واحدة' : hours == 24 ? 'مدة التحدي: يوم واحد' : 'مدة التحدي: أسبوع', style: const TextStyle(color: Colors.black54))),
               const SizedBox(height: 6),
-              Center(child: Text(status == 'pending' ? (incoming ? 'وصلك تحدٍ — بانتظار قبولك أو رفضك' : 'وصلت الدعوة — في انتظار القبول أو الرفض') : status == 'accepted' ? 'تم قبول التحدي 🏁' : status == 'declined' ? 'تم رفض التحدي' : status)),
+              Center(child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                decoration: BoxDecoration(
+                  color: status == 'accepted' ? Colors.green.withOpacity(.10) : status == 'pending' ? const Color(0xFFFFC83D).withOpacity(.18) : Colors.grey.withOpacity(.12),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  status == 'pending' ? (incoming ? '📩 تحدٍ وارد — بانتظار ردك' : '📤 دعوة مرسلة — بانتظار الرد') : status == 'accepted' ? '✅ تم قبول التحدي' : status == 'declined' ? 'تم رفض التحدي' : status,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+              )),
+              if (data['createdAt'] is Timestamp) ...[
+                const SizedBox(height: 7),
+                Center(child: Text(
+                  'تاريخ الدعوة: ${(data['createdAt'] as Timestamp).toDate().day}/${(data['createdAt'] as Timestamp).toDate().month}/${(data['createdAt'] as Timestamp).toDate().year}',
+                  style: const TextStyle(fontSize: 11, color: Colors.black45),
+                )),
+              ],
               if (incoming && status == 'pending') Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                 TextButton(onPressed: () => answerChallenge(doc.id, 'declined'), child: const Text('رفض')),
                 const SizedBox(width: 8),
-                FilledButton(onPressed: () => answerChallenge(doc.id, 'accepted'), child: const Text('قبول')),
+                FilledButton.icon(onPressed: () => answerChallenge(doc.id, 'accepted'), icon: const Icon(Icons.check_rounded), label: const Text('قبول التحدي')),
               ]),
             ]));
-          }).toList());
+          }),
+          ]);
         },
       ),
   ]);
