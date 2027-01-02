@@ -1332,7 +1332,24 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   final photo = profileData['photoUrl'] as String?;
                   final shownName = (profileData['displayName'] as String?)?.trim();
                   final gold = place == 1;
-                  return Card(color: gold ? const Color(0xFFFFF4CF) : Colors.white, elevation: gold ? 2 : 0, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22), side: BorderSide(color: gold ? const Color(0xFFE6B82E) : Colors.transparent, width: gold ? 2 : 0)), child: Padding(padding: const EdgeInsets.all(14), child: Row(children: [
+                  return AnimatedSwitcher(
+                    key: ValueKey('leaderboard-slot-$place'),
+                    duration: const Duration(milliseconds: 720),
+                    switchInCurve: Curves.easeOutCubic,
+                    switchOutCurve: Curves.easeInCubic,
+                    transitionBuilder: (child, animation) => SlideTransition(
+                      position: Tween<Offset>(begin: const Offset(0, 0.85), end: Offset.zero).animate(animation),
+                      child: FadeTransition(opacity: animation, child: child),
+                    ),
+                    child: Card(
+                      key: ValueKey<String>(uid),
+                      color: gold ? const Color(0xFFFFF4CF) : Colors.white,
+                      elevation: gold ? 2 : 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(22),
+                        side: BorderSide(color: gold ? const Color(0xFFE6B82E) : Colors.transparent, width: gold ? 2 : 0),
+                      ),
+                      child: Padding(padding: const EdgeInsets.all(14), child: Row(children: [
                     CircleAvatar(radius: 25, backgroundColor: gold ? const Color(0xFFFFD75E) : const Color(0xFFEDE9FF), backgroundImage: profileImageProvider(photo), child: photo == null || photo.isEmpty ? Icon(Icons.person, color: gold ? const Color(0xFF8A5A00) : violet) : null),
                     const SizedBox(width: 10),
                     SizedBox(width: 34, child: Text(medal, style: TextStyle(fontSize: gold ? 24 : 20, fontWeight: FontWeight.bold, color: gold ? const Color(0xFF9A6800) : ink))),
@@ -1344,7 +1361,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                       if (badges.isNotEmpty) Wrap(spacing: 4, runSpacing: 2, children: badges.map((badge) => Text(badge, style: const TextStyle(fontSize: 10, color: Colors.black54))).toList()),
                     ])),
                     Text(fmt(row['seconds'] as int), style: TextStyle(fontWeight: FontWeight.bold, color: gold ? const Color(0xFF805400) : ink)),
-                  ])));
+                  ]))),
+                  );
                 }),
               ]);
             },
