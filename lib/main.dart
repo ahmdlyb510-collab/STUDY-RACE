@@ -678,6 +678,19 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (targetUid.isEmpty || targetUid == user.uid) return;
     final targetName = targetData['username'] as String? ?? 'player';
     try {
+      final existingPending = await FirebaseFirestore.instance
+          .collection('challenges')
+          .where('fromUid', isEqualTo: user.uid)
+          .where('toUid', isEqualTo: targetUid)
+          .where('status', isEqualTo: 'pending')
+          .limit(1)
+          .get();
+      if (existingPending.docs.isNotEmpty) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('لديك دعوة تحدٍ معلّقة لهذا اللاعب بالفعل.')),
+        );
+        return;
+      }
       await FirebaseFirestore.instance.collection('challenges').add({
         'fromUid': user.uid, 'fromName': username,
         'fromPhotoUrl': profilePhotoUrl ?? user.photoURL,
