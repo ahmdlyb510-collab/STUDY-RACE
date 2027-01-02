@@ -1122,6 +1122,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     )));
     focus.dispose(); rest.dispose();
     if (values == null || values[0] < 1 || values[0] > 86400 || values[1] < 1 || values[1] > 86400) return;
+    if (running) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('أوقف المؤقت مؤقتًا قبل تغيير مدة الجلسة.')));
+      return;
+    }
     setState(() { mode = 'مخصص'; customFocusSeconds = values[0]; customBreakSeconds = values[1]; target = values[0]; });
     await persist();
   }
@@ -1170,7 +1175,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Future<void> reset() async {
     if (running) await pause();
     resetFeedback();
-    setState(() { baseSeconds = 0; target = null; });
+    final parts = mode.split(' + ');
+    final restoredTarget = mode == 'مخصص'
+        ? customFocusSeconds
+        : (parts.isNotEmpty ? (int.tryParse(parts.first) ?? 0) * 60 : 0);
+    setState(() { baseSeconds = 0; target = restoredTarget > 0 ? restoredTarget : null; });
     await persist();
   }
   int periodSeconds() {
@@ -1296,7 +1305,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     const SizedBox(height: 10),
     const Text('اختر نظام المذاكرة', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: ink)),
     const SizedBox(height: 9),
-    Wrap(spacing: 8, runSpacing: 8, children: modes.map((m) => ChoiceChip(label: Text(m), selected: mode == m, onSelected: (_) async {
+    Wrap(spacing: 8, runSpacing: 8, children: modes.map((m) => ChoiceChip(label: Text(m), selected: mode == m, onSelected: running ? null : (_) async {
       beep();
       if (m == 'مخصص') { await chooseCustomDuration(); return; }
       setState(() { mode = m; final parts = m.split(' + '); target = parts.length == 2 ? int.parse(parts[0]) * 60 : null; });
@@ -1329,6 +1338,27 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             : 'باقي ${fmt(3600 - todaySeconds)} لإكمال هدف الساعة.',
         style: const TextStyle(color: Colors.black54, fontSize: 12),
       ),
+    ])),
+    const SizedBox(height: 10),
+    panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        const Icon(Icons.card_giftcard_rounded, color: Color(0xFFE6A700)),
+        const SizedBox(width: 9),
+        const Expanded(child: Text('صندوق المكافأة اليومية', style: TextStyle(fontWeight: FontWeight.bold))),
+        Text(chestClaimedDay == dayKey(DateTime.now()) ? 'تم الاستلام' : '+20 نقطة',
+          style: const TextStyle(color: violet, fontWeight: FontWeight.w800)),
+      ]),
+      const SizedBox(height: 7),
+      Text(dailyChestReady
+          ? 'أكملت ساعة مذاكرة وجلستين اليوم. مكافأتك جاهزة!'
+          : 'ذاكر ساعة كاملة على جلستين أو أكثر لفتح المكافأة.',
+        style: const TextStyle(color: Colors.black54, fontSize: 12)),
+      const SizedBox(height: 9),
+      SizedBox(width: double.infinity, child: FilledButton.icon(
+        onPressed: dailyChestReady && chestClaimedDay != dayKey(DateTime.now()) ? claimDailyChest : null,
+        icon: const Icon(Icons.redeem_rounded),
+        label: Text(chestClaimedDay == dayKey(DateTime.now()) ? 'استلمت مكافأة اليوم' : 'استلام 20 نقطة'),
+      )),
     ])),
     const SizedBox(height: 10),
     panel(child: const Row(children: [Icon(Icons.save_outlined, color: violet), SizedBox(width: 10), Expanded(child: Text('يُحفظ وقتك على هذا الجهاز تلقائيًا، حتى بعد إغلاق التطبيق.'))])),
