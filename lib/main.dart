@@ -2355,6 +2355,32 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       ornaments.add(Positioned(top: 0, child: Icon(Icons.local_fire_department_rounded, size: ornamentSize + 5, color: primary)));
       ornaments.add(Positioned(left: 0, bottom: size * .22, child: Icon(Icons.bolt_rounded, size: ornamentSize, color: secondary)));
       ornaments.add(Positioned(right: 0, bottom: size * .22, child: Icon(Icons.bolt_rounded, size: ornamentSize, color: secondary)));
+    } else if (id == 'bat') {
+      ornaments.add(Positioned(top: 0, child: Icon(Icons.nightlight_round, size: ornamentSize + 4, color: primary)));
+      ornaments.add(Positioned(left: 0, top: size * .38, child: Icon(Icons.bolt, size: ornamentSize, color: secondary)));
+      ornaments.add(Positioned(right: 0, top: size * .38, child: Icon(Icons.bolt, size: ornamentSize, color: secondary)));
+    } else if (id == 'strawberry' || id == 'watermelon' || id == 'orange' || id == 'cherry') {
+      final fruitIcon = id == 'strawberry' ? Icons.spa_rounded : id == 'watermelon' ? Icons.circle : id == 'orange' ? Icons.wb_sunny_rounded : Icons.brightness_1_rounded;
+      ornaments.add(Positioned(top: 0, child: Icon(fruitIcon, size: ornamentSize + 5, color: primary)));
+      ornaments.add(Positioned(left: 0, top: size * .42, child: Icon(Icons.circle, size: ornamentSize * .55, color: secondary)));
+      ornaments.add(Positioned(right: 0, top: size * .42, child: Icon(Icons.circle, size: ornamentSize * .55, color: secondary)));
+    } else if (id == 'forest' || id == 'flower') {
+      final natureIcon = id == 'forest' ? Icons.park_rounded : Icons.local_florist_rounded;
+      ornaments.add(Positioned(top: 0, child: Icon(natureIcon, size: ornamentSize + 5, color: primary)));
+      ornaments.add(Positioned(left: 0, top: size * .40, child: Icon(Icons.eco_rounded, size: ornamentSize, color: secondary)));
+      ornaments.add(Positioned(right: 0, top: size * .40, child: Icon(Icons.eco_rounded, size: ornamentSize, color: secondary)));
+    } else if (id == 'galaxy' || id == 'cosmic') {
+      ornaments.add(Positioned(top: 0, child: Icon(Icons.auto_awesome_rounded, size: ornamentSize + 6, color: primary)));
+      ornaments.add(Positioned(left: 0, top: size * .38, child: Icon(Icons.star_rounded, size: ornamentSize, color: secondary)));
+      ornaments.add(Positioned(right: 0, top: size * .38, child: Icon(Icons.star_rounded, size: ornamentSize, color: secondary)));
+    } else if (id == 'ice') {
+      ornaments.add(Positioned(top: 0, child: Icon(Icons.ac_unit_rounded, size: ornamentSize + 5, color: primary)));
+      ornaments.add(Positioned(left: 0, top: size * .40, child: Icon(Icons.snowflake, size: ornamentSize, color: secondary)));
+      ornaments.add(Positioned(right: 0, top: size * .40, child: Icon(Icons.snowflake, size: ornamentSize, color: secondary)));
+    } else if (id == 'lightning') {
+      ornaments.add(Positioned(top: 0, child: Icon(Icons.bolt_rounded, size: ornamentSize + 8, color: primary)));
+      ornaments.add(Positioned(left: 0, top: size * .40, child: Icon(Icons.flash_on_rounded, size: ornamentSize, color: secondary)));
+      ornaments.add(Positioned(right: 0, top: size * .40, child: Icon(Icons.flash_on_rounded, size: ornamentSize, color: secondary)));
     } else if (id == 'founder') {
       ornaments.add(Positioned(top: -1, child: Icon(Icons.workspace_premium_rounded, size: ornamentSize + 8, color: const Color(0xFFFFB300), shadows: const [Shadow(color: Color(0xFF8D5A00), blurRadius: 5)])));
       ornaments.add(Positioned(left: 0, top: size * .25, child: Icon(Icons.star_rounded, size: ornamentSize + 1, color: const Color(0xFFFFB300))));
