@@ -262,6 +262,10 @@ class _AuthGateState extends State<AuthGate> {
   final usernameController = TextEditingController();
   final passwordController = TextEditingController();
   final gradeController = TextEditingController();
+  String educationStage = 'ابتدائي';
+  String? selectedCollege;
+  String? selectedCollegeYear;
+  int? selectedSchoolYear;
   bool busy = false;
   bool registerMode = false;
   bool obscurePassword = true;
@@ -372,7 +376,7 @@ class _AuthGateState extends State<AuthGate> {
         return;
       }
       if (gradeController.text.trim().isEmpty) {
-        showMessage('اكتب الصف الدراسي.');
+        showMessage('اختر مرحلتك الدراسية والصف أو الكلية والسنة.');
         return;
       }
       final credential = await FirebaseAuth.instance.createUserWithEmailAndPassword(
@@ -507,10 +511,65 @@ class _AuthGateState extends State<AuthGate> {
                   ),
                 )),
               if (registerMode) ...[
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  value: educationStage,
+                  isExpanded: true,
+                  decoration: fieldDecoration('المرحلة الدراسية', Icons.school_outlined),
+                  items: const ['ابتدائي', 'إعدادي', 'ثانوي', 'كلية']
+                      .map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+                  onChanged: busy ? null : (v) => setState(() {
+                    educationStage = v ?? 'ابتدائي';
+                    selectedSchoolYear = null;
+                    selectedCollege = null;
+                    selectedCollegeYear = null;
+                    gradeController.clear();
+                  }),
+                ),
                 const SizedBox(height: 10),
-                TextField(controller: gradeController, maxLength: 30,
-                  textInputAction: TextInputAction.done,
-                  decoration: fieldDecoration('الصف', Icons.school_outlined)),
+                if (educationStage != 'كلية')
+                  DropdownButtonFormField<int>(
+                    value: selectedSchoolYear,
+                    isExpanded: true,
+                    decoration: fieldDecoration('السنة الدراسية', Icons.menu_book_outlined),
+                    items: List.generate(educationStage == 'ابتدائي' ? 6 : 3, (i) => i + 1)
+                        .map((v) => DropdownMenuItem(value: v, child: Text('الصف $v ' + (educationStage == 'ابتدائي' ? 'الابتدائي' : educationStage == 'إعدادي' ? 'الإعدادي' : 'الثانوي')))).toList(),
+                    onChanged: busy ? null : (v) => setState(() {
+                      selectedSchoolYear = v;
+                      gradeController.text = v == null ? '' : educationStage + ' - الصف $v';
+                    }),
+                  )
+                else ...[
+                  DropdownButtonFormField<String>(
+                    value: selectedCollege,
+                    isExpanded: true,
+                    decoration: fieldDecoration('اختر الكلية', Icons.account_balance_outlined),
+                    items: const ['طب بشري', 'هندسة', 'طب أسنان']
+                        .map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+                    onChanged: busy ? null : (v) => setState(() {
+                      selectedCollege = v;
+                      selectedCollegeYear = null;
+                      gradeController.clear();
+                    }),
+                  ),
+                  if (selectedCollege != null) ...[
+                    const SizedBox(height: 10),
+                    DropdownButtonFormField<String>(
+                      value: selectedCollegeYear,
+                      isExpanded: true,
+                      decoration: fieldDecoration('أنت في السنة الكام؟', Icons.event_note_outlined),
+                      items: List.generate(selectedCollege == 'طب بشري' ? 6 : 5, (i) => 'السنة ' + (i + 1).toString())
+                          .map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+                      onChanged: busy ? null : (v) => setState(() {
+                        selectedCollegeYear = v;
+                        gradeController.text = v == null ? '' : selectedCollege! + ' - ' + v;
+                      }),
+                    ),
+                  ],
+                ],
+                const SizedBox(height: 5),
+                Text(gradeController.text.isEmpty ? 'اختر مرحلتك ثم السنة الدراسية.' : 'تم الاختيار: ' + gradeController.text,
+                  style: const TextStyle(fontSize: 12, color: violet, fontWeight: FontWeight.w600)),
               ],
               const SizedBox(height: 15),
               SizedBox(width: double.infinity, height: 52, child: FilledButton(
@@ -2763,7 +2822,11 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
     final safeName = fileName.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
     final storageRef = FirebaseStorage.instance.ref().child(
       'chat_media/${widget.id}/${user.uid}/${DateTime.now().microsecondsSinceEpoch}_$safeName');
-    await storageRef.putData(bytes, SettableMetadata(contentType: mimeType));
+    try {
+      await storageRef.putData(bytes, SettableMetadata(contentType: mimeType));
+    } on FirebaseException catch (e) {
+      throw StateError('تعذر رفع الملف إلى التخزين (' + e.code + '). تحقق من نشر قواعد Storage وتفعيل Firebase Storage.');
+    }
     final mediaUrl = await storageRef.getDownloadURL();
     try {
       await msgs.add({
@@ -2843,6 +2906,7 @@ class _ChatThreadPageState extends State<ChatThreadPage> {
         final path = await recorder.stop();
         if (path == null) throw StateError('لم يتم حفظ التسجيل.');
         final bytes = await File(path).readAsBytes();
+        if (bytes.isEmpty) throw StateError('التسجيل فارغ. تأكد من السماح باستخدام الميكروفون.');
         await _saveMedia(type: 'voice', bytes: bytes, mimeType: 'audio/mp4', fileName: 'voice.m4a');
         try { await File(path).delete(); } catch (_) {}
         if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم إرسال الرسالة الصوتية.')));
