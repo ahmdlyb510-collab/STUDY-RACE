@@ -800,6 +800,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         return;
       }
       final groupId = FirebaseFirestore.instance.collection('challenge_groups').doc().id;
+      final now = DateTime.now();
+      final isDailyChallenge = (result['hours'] as num?)?.toInt() == 24;
+      // Daily challenges include today's study time from local midnight.
+      final challengeStartAt = isDailyChallenge
+          ? DateTime(now.year, now.month, now.day)
+          : now;
+      final challengeEndAt = isDailyChallenge
+          ? DateTime(now.year, now.month, now.day + 1)
+          : now.add(Duration(hours: (result['hours'] as num).toInt()));
       final batch = FirebaseFirestore.instance.batch();
       for (final targetData in eligibleTargets) {
         final targetUid = targetData['uid'] as String;
@@ -814,6 +823,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           'toPhotoUrl': targetData['photoUrl'],
           'members': [user.uid, targetUid],
           'durationHours': result['hours'],
+          'challengeStartAt': Timestamp.fromDate(challengeStartAt),
+          'challengeEndAt': Timestamp.fromDate(challengeEndAt),
           'status': 'pending',
           'createdAt': FieldValue.serverTimestamp(),
         });
