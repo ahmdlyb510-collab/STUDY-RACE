@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/services.dart';
@@ -16,6 +17,9 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 import 'package:image_picker/image_picker.dart';
+import 'package:record/record.dart';
+import 'package:image/image.dart' as img;
+import 'package:video_player/video_player.dart';
 
 const String chatPushWorkerUrl = 'https://study-race-chat-push.ahmdlyb510.workers.dev';
 final FirebaseMessaging chatMessaging = FirebaseMessaging.instance;
@@ -2304,17 +2308,294 @@ class _ChatHomePageState extends State<ChatHomePage> {
     ]),
   );
 }
-class ChatThreadPage extends StatefulWidget{
- final String id,title; const ChatThreadPage({super.key,required this.id,required this.title});
- @override State<ChatThreadPage> createState()=>_ChatThreadPageState();
+class ChatThreadPage extends StatefulWidget {
+  final String id, title;
+  const ChatThreadPage({super.key, required this.id, required this.title});
+  @override
+  State<ChatThreadPage> createState() => _ChatThreadPageState();
 }
-class _ChatThreadPageState extends State<ChatThreadPage>{
- final input=TextEditingController(); bool busy=false;
- CollectionReference<Map<String,dynamic>> get msgs=>FirebaseFirestore.instance.collection('conversations').doc(widget.id).collection('messages');
- Future<void> send()async{final t=input.text.trim();if(t.isEmpty||busy)return;input.clear();setState(()=>busy=true);try{await msgs.add({'senderUid':FirebaseAuth.instance.currentUser!.uid,'type':'text','text':t,'createdAt':FieldValue.serverTimestamp()});await FirebaseFirestore.instance.collection('conversations').doc(widget.id).update({'lastMessage':t,'lastAt':FieldValue.serverTimestamp()});try{await sendChatPush(widget.id,t);}catch(_){}}catch(error){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تعذر إرسال الرسالة: ${(error is FirebaseException) ? error.code : error}')));}finally{if(mounted)setState(()=>busy=false);}}
- @override void dispose(){input.dispose();super.dispose();}
- @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:Text(widget.title)),body:Column(children:[
-  Expanded(child:StreamBuilder<QuerySnapshot<Map<String,dynamic>>>(stream:msgs.orderBy('createdAt').snapshots(),builder:(context,s){if(s.hasError)return Center(child:Text('تعذر تحميل الرسائل: ${(s.error as FirebaseException?)?.code ?? s.error}',textAlign:TextAlign.center));if(!s.hasData)return const Center(child:CircularProgressIndicator());return ListView(padding:const EdgeInsets.all(12),children:s.data!.docs.map((m){final d=m.data();final mine=d['senderUid']==FirebaseAuth.instance.currentUser!.uid;return Align(alignment:mine?Alignment.centerLeft:Alignment.centerRight,child:Container(margin:const EdgeInsets.symmetric(vertical:4),padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:mine?const Color(0xFFEDE9FF):Colors.white,borderRadius:BorderRadius.circular(14)),child:Text(d['text']??'')));}).toList());})),
-  SafeArea(child:Padding(padding:const EdgeInsets.all(8),child:Row(children:[Expanded(child:TextField(controller:input,minLines:1,maxLines:4,decoration:const InputDecoration(hintText:'اكتب رسالة...',border:OutlineInputBorder()))),IconButton(onPressed:busy?null:send,icon:const Icon(Icons.send,color:violet))])))
- ]));
+
+class _ChatThreadPageState extends State<ChatThreadPage> {
+  final input = TextEditingController();
+  final picker = ImagePicker();
+  final recorder = AudioRecorder();
+  bool busy = false, recording = false;
+  static const int maxAttachmentBytes = 620 * 1024;
+  CollectionReference<Map<String, dynamic>> get msgs =>
+      FirebaseFirestore.instance.collection('conversations').doc(widget.id).collection('messages');
+
+  Future<void> _saveMedia({
+    required String type,
+    required Uint8List bytes,
+    required String mimeType,
+    required String fileName,
+  }) async {
+    if (bytes.isEmpty || bytes.length > maxAttachmentBytes) {
+      throw StateError('حجم الملف أكبر من الحد المجاني للمحادثة (620 كيلوبايت).');
+    }
+    final label = type == 'image' ? '📷 صورة' : type == 'video' ? '🎬 فيديو' : '🎤 رسالة صوتية';
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+    await msgs.add({
+      'senderUid': user.uid,
+      'type': type,
+      'data': base64Encode(bytes),
+      'mimeType': mimeType,
+      'fileName': fileName.length > 120 ? fileName.substring(0, 120) : fileName,
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+    await FirebaseFirestore.instance.collection('conversations').doc(widget.id)
+        .update({'lastMessage': label, 'lastAt': FieldValue.serverTimestamp()});
+    try { await sendChatPush(widget.id, label); } catch (_) {}
+  }
+
+  Future<void> _pickImage() async {
+    if (busy) return;
+    try {
+      final file = await picker.pickImage(source: ImageSource.gallery);
+      if (file == null) return;
+      setState(() => busy = true);
+      final raw = await file.readAsBytes();
+      final decoded = img.decodeImage(raw);
+      if (decoded == null) throw StateError('تعذر قراءة الصورة.');
+      final resized = img.copyResize(decoded, width: decoded.width > 1280 ? 1280 : decoded.width,
+          height: decoded.height > 1280 ? 1280 : decoded.height, maintainAspect: true);
+      var bytes = Uint8List.fromList(img.encodeJpg(resized, quality: 76));
+      if (bytes.length > maxAttachmentBytes) {
+        final smaller = img.copyResize(resized, width: 900, height: 900, maintainAspect: true);
+        bytes = Uint8List.fromList(img.encodeJpg(smaller, quality: 58));
+      }
+      await _saveMedia(type: 'image', bytes: bytes, mimeType: 'image/jpeg', fileName: 'photo.jpg');
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم إرسال الصورة.')));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذر إرسال الصورة: $e')));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> _pickVideo() async {
+    if (busy) return;
+    try {
+      final file = await picker.pickVideo(source: ImageSource.gallery, maxDuration: const Duration(seconds: 30));
+      if (file == null) return;
+      setState(() => busy = true);
+      final bytes = await file.readAsBytes();
+      await _saveMedia(type: 'video', bytes: bytes, mimeType: 'video/mp4', fileName: file.name);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم إرسال الفيديو.')));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذر إرسال الفيديو: $e')));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> _toggleRecording() async {
+    if (busy) return;
+    try {
+      if (!recording) {
+        if (!await recorder.hasPermission()) {
+          throw StateError('اسمح للتطبيق باستخدام الميكروفون لتسجيل الفويس.');
+        }
+        final path = '\${Directory.systemTemp.path}/study_race_voice_\${DateTime.now().millisecondsSinceEpoch}.m4a';
+        await recorder.start(
+          const RecordConfig(encoder: AudioEncoder.aacLc, bitRate: 24000, sampleRate: 16000),
+          path: path,
+        );
+        if (mounted) setState(() => recording = true);
+      } else {
+        setState(() { recording = false; busy = true; });
+        final path = await recorder.stop();
+        if (path == null) throw StateError('لم يتم حفظ التسجيل.');
+        final bytes = await File(path).readAsBytes();
+        await _saveMedia(type: 'voice', bytes: bytes, mimeType: 'audio/mp4', fileName: 'voice.m4a');
+        try { await File(path).delete(); } catch (_) {}
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم إرسال الرسالة الصوتية.')));
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() { recording = false; busy = false; });
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذر تسجيل/إرسال الفويس: $e')));
+      }
+    } finally {
+      if (mounted && busy) setState(() => busy = false);
+    }
+  }
+
+  Future<void> send() async {
+    final t = input.text.trim();
+    if (t.isEmpty || busy) return;
+    input.clear();
+    setState(() => busy = true);
+    try {
+      await msgs.add({
+        'senderUid': FirebaseAuth.instance.currentUser!.uid,
+        'type': 'text', 'text': t, 'createdAt': FieldValue.serverTimestamp(),
+      });
+      await FirebaseFirestore.instance.collection('conversations').doc(widget.id)
+          .update({'lastMessage': t, 'lastAt': FieldValue.serverTimestamp()});
+      try { await sendChatPush(widget.id, t); } catch (_) {}
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('تعذر إرسال الرسالة: \${(error is FirebaseException) ? error.code : error}')));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Widget _message(Map<String, dynamic> d, bool mine) {
+    final type = d['type'] as String? ?? 'text';
+    Widget child;
+    if (type == 'image' && d['data'] is String) {
+      final bytes = base64Decode(d['data'] as String);
+      child = GestureDetector(
+        onTap: () => showDialog(context: context, builder: (_) => Dialog(
+          child: InteractiveViewer(child: Image.memory(bytes, fit: BoxFit.contain)),
+        )),
+        child: ClipRRect(borderRadius: BorderRadius.circular(10),
+          child: Image.memory(bytes, width: 220, height: 190, fit: BoxFit.cover)),
+      );
+    } else if (type == 'voice' && d['data'] is String) {
+      child = _VoiceMessage(data: d['data'] as String);
+    } else if (type == 'video' && d['data'] is String) {
+      child = _VideoMessage(data: d['data'] as String);
+    } else {
+      child = Text(d['text']?.toString() ?? '', style: const TextStyle(fontSize: 15));
+    }
+    return Align(
+      alignment: mine ? Alignment.centerLeft : Alignment.centerRight,
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 270),
+        margin: const EdgeInsets.symmetric(vertical: 4),
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: mine ? const Color(0xFFEDE9FF) : Colors.white,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: child,
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    input.dispose();
+    recorder.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(widget.title)),
+    body: Column(children: [
+      Expanded(child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: msgs.orderBy('createdAt').snapshots(),
+        builder: (context, s) {
+          if (s.hasError) return Center(child: Text(
+            'تعذر تحميل الرسائل: \${(s.error as FirebaseException?)?.code ?? s.error}',
+            textAlign: TextAlign.center));
+          if (!s.hasData) return const Center(child: CircularProgressIndicator());
+          return ListView(
+            padding: const EdgeInsets.all(12),
+            children: s.data!.docs.map((m) {
+              final d = m.data();
+              final mine = d['senderUid'] == FirebaseAuth.instance.currentUser!.uid;
+              return _message(d, mine);
+            }).toList(),
+          );
+        },
+      )),
+      SafeArea(child: Padding(
+        padding: const EdgeInsets.all(8),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          if (busy) const LinearProgressIndicator(minHeight: 2),
+          Row(children: [
+            IconButton(tooltip: 'إرسال صورة', onPressed: busy ? null : _pickImage,
+              icon: const Icon(Icons.image_outlined, color: violet)),
+            IconButton(tooltip: 'إرسال فيديو قصير', onPressed: busy ? null : _pickVideo,
+              icon: const Icon(Icons.video_library_outlined, color: violet)),
+            IconButton(tooltip: recording ? 'إيقاف وإرسال الفويس' : 'تسجيل فويس',
+              onPressed: busy ? null : _toggleRecording,
+              icon: Icon(recording ? Icons.stop_circle : Icons.mic_none,
+                color: recording ? Colors.red : violet)),
+            Expanded(child: TextField(
+              controller: input, minLines: 1, maxLines: 4,
+              decoration: const InputDecoration(hintText: 'اكتب رسالة...', border: OutlineInputBorder()),
+            )),
+            IconButton(onPressed: busy ? null : send,
+              icon: const Icon(Icons.send, color: violet)),
+          ]),
+          if (recording) const Padding(
+            padding: EdgeInsets.only(top: 5),
+            child: Text('جارٍ تسجيل الفويس… اضغط زر الإيقاف لإرساله.',
+              style: TextStyle(color: Colors.red, fontSize: 12)),
+          ),
+        ]),
+      )),
+    ]),
+  );
+}
+
+class _VoiceMessage extends StatefulWidget {
+  final String data;
+  const _VoiceMessage({required this.data});
+  @override State<_VoiceMessage> createState() => _VoiceMessageState();
+}
+class _VoiceMessageState extends State<_VoiceMessage> {
+  final player = AudioPlayer();
+  bool playing = false;
+  @override void initState() {
+    super.initState();
+    player.onPlayerComplete.listen((_) { if (mounted) setState(() => playing = false); });
+  }
+  Future<void> toggle() async {
+    if (playing) {
+      await player.pause();
+      if (mounted) setState(() => playing = false);
+    } else {
+      await player.play(BytesSource(base64Decode(widget.data)));
+      if (mounted) setState(() => playing = true);
+    }
+  }
+  @override void dispose() { player.dispose(); super.dispose(); }
+  @override Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
+    IconButton(onPressed: toggle, icon: Icon(playing ? Icons.pause_circle_filled : Icons.play_circle_fill,
+      color: violet, size: 34)),
+    const Text('رسالة صوتية'),
+  ]);
+}
+
+class _VideoMessage extends StatefulWidget {
+  final String data;
+  const _VideoMessage({required this.data});
+  @override State<_VideoMessage> createState() => _VideoMessageState();
+}
+class _VideoMessageState extends State<_VideoMessage> {
+  VideoPlayerController? controller;
+  late final Future<void> ready = _prepare();
+  Future<void> _prepare() async {
+    final dir = await Directory.systemTemp.createTemp('study_race_video_');
+    final file = File('\${dir.path}/clip.mp4');
+    await file.writeAsBytes(base64Decode(widget.data), flush: true);
+    final c = VideoPlayerController.file(file);
+    controller = c;
+    await c.initialize();
+  }
+  @override void dispose() { controller?.dispose(); super.dispose(); }
+  @override Widget build(BuildContext context) => FutureBuilder<void>(
+    future: ready,
+    builder: (context, snapshot) {
+      if (snapshot.hasError) return const Text('تعذر تشغيل الفيديو.');
+      final c = controller;
+      if (snapshot.connectionState != ConnectionState.done || c == null) {
+        return const SizedBox(width: 190, height: 110,
+          child: Center(child: CircularProgressIndicator()));
+      }
+      return SizedBox(width: 210, child: Column(mainAxisSize: MainAxisSize.min, children: [
+        AspectRatio(aspectRatio: c.value.aspectRatio, child: VideoPlayer(c)),
+        IconButton(onPressed: () => c.value.isPlaying ? c.pause() : c.play(),
+          icon: Icon(c.value.isPlaying ? Icons.pause : Icons.play_arrow, color: violet)),
+      ]));
+    },
+  );
 }
