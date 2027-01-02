@@ -192,19 +192,34 @@ class _AuthGateState extends State<AuthGate> {
   Future<void> createAccount() async {
     if (busy || !validateIdentity(needsName: true)) return;
     setState(() { busy = true; errorText = null; });
+    User? newlyCreatedUser;
+    Future<void> removeIncompleteAccount() async {
+      try {
+        if (newlyCreatedUser != null &&
+            FirebaseAuth.instance.currentUser?.uid == newlyCreatedUser!.uid) {
+          await newlyCreatedUser!.delete();
+        }
+      } catch (_) {}
+      try {
+        if (FirebaseAuth.instance.currentUser?.uid == newlyCreatedUser?.uid) {
+          await FirebaseAuth.instance.signOut();
+        }
+      } catch (_) {}
+    }
+
     try {
-      final usernameRef = FirebaseFirestore.instance.collection('usernames').doc(handle);
-      final taken = await usernameRef.get();
-      if (taken.exists) {
-        showMessage('اسم المستخدم مستخدم بالفعل. اضغط تسجيل الدخول واكتب كلمة مرور حسابك.');
-        return;
-      }
+      // Create the authenticated user first: Firestore rules require auth
+      // before the usernames collection can be read.
       final password = await askPassword(confirm: true);
       if (password == null) return;
       final credential = await FirebaseAuth.instance.createUserWithEmailAndPassword(
         email: emailFor(handle), password: password);
       final user = credential.user!;
+      newlyCreatedUser = user;
+      await user.updateDisplayName(nameController.text.trim());
+
       final db = FirebaseFirestore.instance;
+      final usernameRef = db.collection('usernames').doc(handle);
       await db.runTransaction((tx) async {
         final existing = await tx.get(usernameRef);
         if (existing.exists) throw StateError('username-taken');
@@ -216,17 +231,19 @@ class _AuthGateState extends State<AuthGate> {
           'totalSeconds': 0,
         });
       });
-      await user.updateDisplayName(nameController.text.trim());
     } on StateError {
-      await FirebaseAuth.instance.signOut();
-      showMessage('اسم المستخدم تم حجزه للتو. اختر اسمًا آخر.');
+      await removeIncompleteAccount();
+      showMessage('اسم المستخدم مرتبط بحساب موجود بالفعل. لو تقصد حساب YOUSEF القديم، فعّله من الجهاز الذي ما زال الحساب مفتوحًا عليه حتى لا تفقد بياناته.');
     } on FirebaseAuthException catch (e) {
       showMessage(e.code == 'email-already-in-use'
-        ? 'اسم المستخدم مستخدم بالفعل. سجّل الدخول بدل إنشاء حساب جديد.'
+        ? 'اسم المستخدم لديه حساب بالفعل. اضغط تسجيل الدخول واكتب كلمة مروره.'
         : 'تعذر إنشاء الحساب: ${e.message ?? e.code}');
+    } on FirebaseException catch (e) {
+      await removeIncompleteAccount();
+      showMessage('فشل حفظ بيانات الحساب في قاعدة البيانات (${e.code}). حاول مرة أخرى.');
     } catch (e) {
-      await FirebaseAuth.instance.signOut();
-      showMessage('تعذر إنشاء الحساب. حاول مرة أخرى.');
+      await removeIncompleteAccount();
+      showMessage('تعذر إنشاء الحساب: $e');
     } finally {
       if (mounted) setState(() => busy = false);
     }
