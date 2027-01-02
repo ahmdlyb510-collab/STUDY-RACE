@@ -1583,7 +1583,7 @@ class _ChatHomePageState extends State<ChatHomePage> {
                 return ListTile(
                   dense: true, contentPadding: EdgeInsets.zero, title: Text(title),
                   subtitle: Text(status == 'pending' ? (incoming ? 'طلب مراسلة — قبول أو رفض' : 'بانتظار القبول') : status == 'accepted' ? (d['lastMessage'] ?? 'محادثة مفتوحة').toString() : 'تم رفض الطلب'),
-                  trailing: status == 'pending' && incoming ? Wrap(mainAxisSize: MainAxisSize.min, children: [
+                  trailing: status == 'pending' && incoming ? Row(mainAxisSize: MainAxisSize.min, children: [
                     TextButton(onPressed: () => doc.reference.update({'status': 'rejected'}), child: const Text('رفض')),
                     TextButton(onPressed: () => doc.reference.update({'status': 'accepted', 'acceptedAt': FieldValue.serverTimestamp()}), child: const Text('قبول')),
                   ]) : const Icon(Icons.chevron_left),
