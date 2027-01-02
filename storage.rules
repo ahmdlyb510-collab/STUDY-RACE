@@ -1,0 +1,18 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /chat_media/{conversationId}/{senderUid}/{fileName} {
+      function isConversationMember() {
+        return request.auth != null
+          && request.auth.uid == senderUid
+          && firestore.get(/databases/(default)/documents/conversations/$(conversationId)).data.members.hasAny([request.auth.uid]);
+      }
+      allow read: if request.auth != null
+        && firestore.get(/databases/(default)/documents/conversations/$(conversationId)).data.members.hasAny([request.auth.uid]);
+      allow write: if isConversationMember()
+        && request.resource.size <= 20 * 1024 * 1024
+        && request.resource.contentType.matches('(image/jpeg|video/mp4|audio/mp4)');
+      allow delete: if isConversationMember();
+    }
+  }
+}
