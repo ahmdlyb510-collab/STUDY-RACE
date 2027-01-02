@@ -669,7 +669,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
     final searchController = TextEditingController();
     int hours = 24;
-    Map<String, dynamic>? selectedPlayer;
+    final Map<String, Map<String, dynamic>> selectedPlayers = {};
     final result = await showDialog<Map<String, dynamic>>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -695,7 +695,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   ),
                 ),
                 const SizedBox(height: 10),
-                const Text('كل أعضاء STUDY RACE', style: TextStyle(fontWeight: FontWeight.bold)),
+                Text('اختر المشاركين (${selectedPlayers.length} محددين)', style: const TextStyle(fontWeight: FontWeight.bold)),
                 const SizedBox(height: 6),
                 Expanded(
                   child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
@@ -723,7 +723,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                           final handle = p['username'] as String? ?? 'user';
                           final display = (p['displayName'] as String?)?.trim().isNotEmpty == true
                             ? (p['displayName'] as String).trim() : handle;
-                          final isSelected = selectedPlayer?['uid'] == p['uid'];
+                          final playerUid = p['uid'] as String;
+                          final isSelected = selectedPlayers.containsKey(playerUid);
                           final photo = p['photoUrl'] as String?;
                           return ListTile(
                             dense: true,
@@ -735,9 +736,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                             ),
                             title: Text(display, style: const TextStyle(fontWeight: FontWeight.bold)),
                             subtitle: Text('@$handle'),
-                            trailing: Icon(isSelected ? Icons.check_circle : Icons.sports_kabaddi, color: isSelected ? Colors.green : violet),
+                            trailing: Icon(isSelected ? Icons.check_circle : Icons.radio_button_unchecked, color: isSelected ? Colors.green : violet),
                             selected: isSelected,
-                            onTap: () => setDialog(() => selectedPlayer = p),
+                            onTap: () => setDialog(() {
+                              if (isSelected) {
+                                selectedPlayers.remove(playerUid);
+                              } else {
+                                selectedPlayers[playerUid] = p;
+                              }
+                            }),
                           );
                         },
                       );
@@ -758,8 +765,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
             FilledButton.icon(
-              onPressed: selectedPlayer == null ? null : () => Navigator.pop(ctx, {
-                'player': selectedPlayer,
+              onPressed: selectedPlayers.isEmpty ? null : () => Navigator.pop(ctx, {
+                'players': selectedPlayers.values.toList(),
                 'hours': hours,
               }),
               icon: const Icon(Icons.send_rounded),
@@ -771,37 +778,51 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     );
     searchController.dispose();
     if (result == null) return;
-    final targetData = Map<String, dynamic>.from(result['player'] as Map);
-    final targetUid = targetData['uid'] as String? ?? '';
-    if (targetUid.isEmpty || targetUid == user.uid) return;
-    final targetName = targetData['username'] as String? ?? 'player';
+    final targetPlayers = (result['players'] as List).cast<Map>();
+    final targets = targetPlayers.map((p) => Map<String, dynamic>.from(p))
+        .where((p) => (p['uid'] as String? ?? '').isNotEmpty && p['uid'] != user.uid)
+        .toList();
+    if (targets.isEmpty) return;
     try {
       final sentChallenges = await FirebaseFirestore.instance
           .collection('challenges')
           .where('fromUid', isEqualTo: user.uid)
           .get();
-      final hasPendingInvite = sentChallenges.docs.any((doc) {
-        final data = doc.data();
-        return data['toUid'] == targetUid && data['status'] == 'pending';
-      });
-      if (hasPendingInvite) {
+      final pendingUids = sentChallenges.docs
+          .where((doc) => doc.data()['status'] == 'pending')
+          .map((doc) => doc.data()['toUid'] as String?)
+          .whereType<String>().toSet();
+      final eligibleTargets = targets.where((p) => !pendingUids.contains(p['uid'])).toList();
+      if (eligibleTargets.isEmpty) {
         if (mounted) ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('لديك دعوة تحدٍ معلّقة لهذا اللاعب بالفعل.')),
         );
         return;
       }
-      await FirebaseFirestore.instance.collection('challenges').add({
-        'fromUid': user.uid, 'fromName': username,
-        'fromPhotoUrl': profilePhotoUrl ?? user.photoURL,
-        'toUid': targetUid, 'toName': targetName,
-        'toPhotoUrl': targetData['photoUrl'],
-        'members': [user.uid, targetUid],
-        'durationHours': result['hours'],
-        'status': 'pending',
-        'createdAt': FieldValue.serverTimestamp(),
-      });
+      final groupId = FirebaseFirestore.instance.collection('challenge_groups').doc().id;
+      final batch = FirebaseFirestore.instance.batch();
+      for (final targetData in eligibleTargets) {
+        final targetUid = targetData['uid'] as String;
+        final targetName = targetData['username'] as String? ?? 'player';
+        final ref = FirebaseFirestore.instance.collection('challenges').doc();
+        batch.set(ref, {
+          'groupId': groupId,
+          'groupSize': eligibleTargets.length + 1,
+          'fromUid': user.uid, 'fromName': username,
+          'fromPhotoUrl': profilePhotoUrl ?? user.photoURL,
+          'toUid': targetUid, 'toName': targetName,
+          'toPhotoUrl': targetData['photoUrl'],
+          'members': [user.uid, targetUid],
+          'durationHours': result['hours'],
+          'status': 'pending',
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+      }
+      await batch.commit();
       playEffect('challenge');
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('وصلت دعوة التحدي للاعب، وفي انتظار القبول أو الرفض 🏁')));
+      final skipped = targets.length - eligibleTargets.length;
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
+        'تم إرسال التحدي إلى ${eligibleTargets.length} مشارك${skipped > 0 ? '، وتجاهلنا $skipped لديهم دعوة معلّقة' : ''} 🏁')));
     } catch (_) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('لم نتمكن من إرسال الدعوة. تحقق من اتصالك وإعدادات Firestore.')));
     }
