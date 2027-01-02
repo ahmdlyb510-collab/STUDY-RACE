@@ -114,10 +114,10 @@ service cloud.firestore {
               && request.resource.data.text.size() <= 2000)
             ||
             (request.resource.data.type in ['image', 'video', 'voice']
-              && request.resource.data.keys().hasOnly(['senderUid', 'type', 'data', 'mimeType', 'fileName', 'createdAt'])
-              && request.resource.data.data is string
-              && request.resource.data.data.size() > 0
-              && request.resource.data.data.size() <= 850000
+              && request.resource.data.keys().hasOnly(['senderUid', 'type', 'mediaUrl', 'mimeType', 'fileName', 'createdAt'])
+              && request.resource.data.mediaUrl is string
+              && request.resource.data.mediaUrl.size() > 0
+              && request.resource.data.mediaUrl.size() <= 3000
               && request.resource.data.mimeType is string
               && request.resource.data.mimeType in ['image/jpeg', 'video/mp4', 'audio/mp4']
               && request.resource.data.fileName is string
