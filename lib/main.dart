@@ -7,6 +7,8 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/services.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:http/http.dart' as http;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -14,6 +16,60 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 import 'package:image_picker/image_picker.dart';
+
+const String chatPushWorkerUrl = 'SET_CLOUDFLARE_WORKER_URL_HERE';
+final FirebaseMessaging chatMessaging = FirebaseMessaging.instance;
+
+Future<void> initializeChatPush() async {
+  await chatMessaging.requestPermission(alert: true, badge: true, sound: true);
+  const details = AndroidNotificationDetails(
+    'study_race_chat', 'رسائل الشات',
+    channelDescription: 'إشعارات الرسائل الجديدة في STUDY RACE',
+    importance: Importance.high, priority: Priority.high,
+  );
+  await chatMessaging.setForegroundNotificationPresentationOptions(
+    alert: true, badge: true, sound: true,
+  );
+  FirebaseMessaging.onMessage.listen((message) async {
+    final n = message.notification;
+    if (n == null) return;
+    await sessionNotifications.show(
+      message.hashCode,
+      n.title ?? 'رسالة جديدة',
+      n.body ?? 'لديك رسالة جديدة',
+      const NotificationDetails(android: details),
+    );
+  });
+}
+
+Future<void> registerChatPushToken() async {
+  final user = FirebaseAuth.instance.currentUser;
+  if (user == null) return;
+  try {
+    final token = await chatMessaging.getToken();
+    if (token != null && token.isNotEmpty) {
+      await FirebaseFirestore.instance.collection('profiles').doc(user.uid)
+          .set({'fcmToken': token, 'fcmTokenUpdatedAt': FieldValue.serverTimestamp()}, SetOptions(merge: true));
+    }
+    chatMessaging.onTokenRefresh.listen((newToken) async {
+      final current = FirebaseAuth.instance.currentUser;
+      if (current == null) return;
+      await FirebaseFirestore.instance.collection('profiles').doc(current.uid)
+          .set({'fcmToken': newToken, 'fcmTokenUpdatedAt': FieldValue.serverTimestamp()}, SetOptions(merge: true));
+    });
+  } catch (_) {}
+}
+
+Future<void> sendChatPush(String conversationId, String body) async {
+  if (chatPushWorkerUrl == 'SET_CLOUDFLARE_WORKER_URL_HERE') return;
+  final user = FirebaseAuth.instance.currentUser;
+  if (user == null) return;
+  final idToken = await user.getIdToken();
+  await http.post(Uri.parse(chatPushWorkerUrl),
+    headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $idToken'},
+    body: jsonEncode({'conversationId': conversationId, 'body': body}),
+  ).timeout(const Duration(seconds: 12));
+}
 
 final FlutterLocalNotificationsPlugin sessionNotifications = FlutterLocalNotificationsPlugin();
 const int focusEndNotificationId = 4101;
@@ -31,6 +87,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp();
   await initializeSessionNotifications();
+  await initializeChatPush();
   runApp(const StudyRaceApp());
 }
 const ink = Color(0xFF10182B), violet = Color(0xFF7257F5), mint = Color(0xFF35D6B0);
@@ -359,6 +416,8 @@ class HomePage extends StatefulWidget {
   State<HomePage> createState() => _HomePageState();
 }
 class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
+  @override void initState() { super.initState(); WidgetsBinding.instance.addPostFrameCallback((_) => registerChatPushToken()); }
+
   int tab = 0, baseSeconds = 0, totalSeconds = 0;
   int? target, startedAt;
   bool running = false, soundOn = true;
@@ -2254,7 +2313,7 @@ class ChatThreadPage extends StatefulWidget{
 class _ChatThreadPageState extends State<ChatThreadPage>{
  final input=TextEditingController(); bool busy=false;
  CollectionReference<Map<String,dynamic>> get msgs=>FirebaseFirestore.instance.collection('conversations').doc(widget.id).collection('messages');
- Future<void> send()async{final t=input.text.trim();if(t.isEmpty||busy)return;input.clear();setState(()=>busy=true);try{await msgs.add({'senderUid':FirebaseAuth.instance.currentUser!.uid,'type':'text','text':t,'createdAt':FieldValue.serverTimestamp()});await FirebaseFirestore.instance.collection('conversations').doc(widget.id).update({'lastMessage':t,'lastAt':FieldValue.serverTimestamp()});}catch(error){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تعذر إرسال الرسالة: ${(error is FirebaseException) ? error.code : error}')));}finally{if(mounted)setState(()=>busy=false);}}
+ Future<void> send()async{final t=input.text.trim();if(t.isEmpty||busy)return;input.clear();setState(()=>busy=true);try{await msgs.add({'senderUid':FirebaseAuth.instance.currentUser!.uid,'type':'text','text':t,'createdAt':FieldValue.serverTimestamp()});await FirebaseFirestore.instance.collection('conversations').doc(widget.id).update({'lastMessage':t,'lastAt':FieldValue.serverTimestamp()});try{await sendChatPush(widget.id,t);}catch(_){}}catch(error){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تعذر إرسال الرسالة: ${(error is FirebaseException) ? error.code : error}')));}finally{if(mounted)setState(()=>busy=false);}}
  @override void dispose(){input.dispose();super.dispose();}
  @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:Text(widget.title)),body:Column(children:[
   Expanded(child:StreamBuilder<QuerySnapshot<Map<String,dynamic>>>(stream:msgs.orderBy('createdAt').snapshots(),builder:(context,s){if(s.hasError)return Center(child:Text('تعذر تحميل الرسائل: ${(s.error as FirebaseException?)?.code ?? s.error}',textAlign:TextAlign.center));if(!s.hasData)return const Center(child:CircularProgressIndicator());return ListView(padding:const EdgeInsets.all(12),children:s.data!.docs.map((m){final d=m.data();final mine=d['senderUid']==FirebaseAuth.instance.currentUser!.uid;return Align(alignment:mine?Alignment.centerLeft:Alignment.centerRight,child:Container(margin:const EdgeInsets.symmetric(vertical:4),padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:mine?const Color(0xFFEDE9FF):Colors.white,borderRadius:BorderRadius.circular(14)),child:Text(d['text']??'')));}).toList());})),
