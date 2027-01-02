@@ -1555,17 +1555,36 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       ),
     ])),
     const SizedBox(height: 10),
-    panel(child: Row(children: [
-      const Icon(Icons.local_fire_department_rounded, color: Color(0xFFFF8A3D), size: 30),
-      const SizedBox(width: 11),
-      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('سلسلة الاستمرارية', style: TextStyle(fontWeight: FontWeight.bold)),
-        Text(currentStudyStreak == 0
-            ? 'ابدأ جلسة اليوم لتبدأ سلسلتك!'
-            : '$currentStudyStreak أيام متواصلة من المذاكرة 🔥',
-          style: const TextStyle(color: Colors.black54, fontSize: 12)),
-      ])),
-      Text('$currentStudyStreak', style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w900, color: Color(0xFFE67E22))),
+    panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        const Icon(Icons.local_fire_department_rounded, color: Color(0xFFFF8A3D), size: 30),
+        const SizedBox(width: 11),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('سلسلة الاستمرارية', style: TextStyle(fontWeight: FontWeight.bold)),
+          Text(currentStudyStreak == 0
+              ? 'ابدأ جلسة اليوم لتبدأ سلسلتك!'
+              : '$currentStudyStreak أيام متواصلة من المذاكرة 🔥',
+            style: const TextStyle(color: Colors.black54, fontSize: 12)),
+        ])),
+        Text('$currentStudyStreak', style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w900, color: Color(0xFFE67E22))),
+      ]),
+      const SizedBox(height: 10),
+      ClipRRect(
+        borderRadius: BorderRadius.circular(20),
+        child: LinearProgressIndicator(
+          value: (currentStudyStreak / (currentStudyStreak < 3 ? 3 : currentStudyStreak < 7 ? 7 : currentStudyStreak < 14 ? 14 : currentStudyStreak < 30 ? 30 : currentStudyStreak < 60 ? 60 : 100)).clamp(0.0, 1.0),
+          minHeight: 8,
+          backgroundColor: const Color(0xFFFFE9D8),
+          color: const Color(0xFFFF8A3D),
+        ),
+      ),
+      const SizedBox(height: 6),
+      Text(
+        currentStudyStreak >= 100
+            ? 'إنجاز استثنائي! وصلت إلى 100 يوم متواصل 🏆'
+            : 'الهدف التالي: ${currentStudyStreak < 3 ? 3 : currentStudyStreak < 7 ? 7 : currentStudyStreak < 14 ? 14 : currentStudyStreak < 30 ? 30 : currentStudyStreak < 60 ? 60 : 100} أيام',
+        style: const TextStyle(color: Colors.black54, fontSize: 11),
+      ),
     ])),
     const SizedBox(height: 10),
     panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
