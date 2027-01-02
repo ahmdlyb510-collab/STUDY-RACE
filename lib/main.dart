@@ -1746,7 +1746,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               if (rank != null && previousRank != null && rank < previousRank! && profileSnapshot.hasData) {
                 final crossed = rows.skip(rank).take(previousRank! - rank).map((row) {
                   final uid = row['uid'] as String? ?? '';
-                  final profile = profileSnapshot.data!.docs.where((doc) => doc.id == uid).firstOrNull?.data();
+                  final matches = profileSnapshot.data!.docs.where((doc) => doc.id == uid).toList();
+                  final profile = matches.isEmpty ? null : matches.first.data();
                   final name = (profile?['displayName'] as String?)?.trim();
                   return (name != null && name.isNotEmpty) ? name : (profile?['username'] as String? ?? 'لاعب');
                 }).toList();
