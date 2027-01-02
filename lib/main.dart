@@ -212,7 +212,12 @@ class AuthGate extends StatefulWidget {
 class _AuthGateState extends State<AuthGate> {
   final nameController = TextEditingController();
   final usernameController = TextEditingController();
+  final passwordController = TextEditingController();
+  final gradeController = TextEditingController();
   bool busy = false;
+  bool registerMode = false;
+  bool obscurePassword = true;
+  Uint8List? selectedPhotoBytes;
   String? errorText;
 
   String get handle => usernameController.text.trim().toLowerCase();
