@@ -884,7 +884,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         }
         playEffect('start');
       }
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(status == 'accepted' ? 'قبلت التحدي! بالتوفيق 🏁' : 'تم رفض الدعوة.')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(status == 'accepted' ? 'قبلت التحدي! بالتوفيق 🏁' : status == 'cancelled' ? 'تم إلغاء طلب التحدي.' : 'تم رفض الدعوة.')));
     } catch (_) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذر تحديث التحدي.')));
     }
@@ -2144,7 +2144,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text(
-                  status == 'pending' ? (incoming ? '📩 تحدٍ وارد — بانتظار ردك' : '📤 دعوة مرسلة — بانتظار الرد') : status == 'accepted' ? '✅ تم قبول التحدي' : status == 'declined' ? 'تم رفض التحدي' : status,
+                  status == 'pending' ? (incoming ? '📩 تحدٍ وارد — بانتظار ردك' : '📤 دعوة مرسلة — بانتظار الرد') : status == 'accepted' ? '✅ تم قبول التحدي' : status == 'declined' ? 'تم رفض التحدي' : status == 'cancelled' ? 'تم إلغاء طلب التحدي' : status,
                   style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
               )),
@@ -2160,6 +2160,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 const SizedBox(width: 8),
                 FilledButton.icon(onPressed: () => answerChallenge(doc.id, 'accepted'), icon: const Icon(Icons.check_rounded), label: const Text('قبول التحدي')),
               ]),
+              if (!incoming && status == 'pending') Align(
+                alignment: Alignment.center,
+                child: TextButton.icon(
+                  onPressed: () => answerChallenge(doc.id, 'cancelled'),
+                  icon: const Icon(Icons.cancel_outlined, size: 18),
+                  label: const Text('إلغاء طلب التحدي'),
+                  style: TextButton.styleFrom(foregroundColor: Colors.redAccent),
+                ),
+              ),
             ])),
             );
           }),
