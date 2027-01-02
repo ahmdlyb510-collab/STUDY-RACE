@@ -82,11 +82,24 @@ service cloud.firestore {
           && request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.members
           && get(/databases/$(database)/documents/conversations/$(conversationId)).data.status == 'accepted'
           && request.resource.data.senderUid == request.auth.uid
-          && request.resource.data.type == 'text'
-          && request.resource.data.text is string
-          && request.resource.data.text.size() > 0
-          && request.resource.data.text.size() <= 2000
-          && request.resource.data.createdAt == request.time;
+          && request.resource.data.createdAt == request.time
+          && (
+            (request.resource.data.type == 'text'
+              && request.resource.data.keys().hasOnly(['senderUid', 'type', 'text', 'createdAt'])
+              && request.resource.data.text is string
+              && request.resource.data.text.size() > 0
+              && request.resource.data.text.size() <= 2000)
+            ||
+            (request.resource.data.type in ['image', 'video', 'voice']
+              && request.resource.data.keys().hasOnly(['senderUid', 'type', 'data', 'mimeType', 'fileName', 'createdAt'])
+              && request.resource.data.data is string
+              && request.resource.data.data.size() > 0
+              && request.resource.data.data.size() <= 850000
+              && request.resource.data.mimeType is string
+              && request.resource.data.mimeType in ['image/jpeg', 'video/mp4', 'audio/mp4']
+              && request.resource.data.fileName is string
+              && request.resource.data.fileName.size() <= 120)
+          );
         allow update, delete: if false;
       }
     }
