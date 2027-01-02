@@ -65,7 +65,7 @@ Future<void> registerChatPushToken() async {
 }
 
 Future<void> sendChatPush(String conversationId, String body) async {
-  if (chatPushWorkerUrl == 'https://study-race-chat-push.ahmdlyb510.workers.dev') return;
+  if (chatPushWorkerUrl.isEmpty) return;
   final user = FirebaseAuth.instance.currentUser;
   if (user == null) return;
   final idToken = await user.getIdToken();
