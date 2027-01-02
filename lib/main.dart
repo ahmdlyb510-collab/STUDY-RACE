@@ -281,6 +281,23 @@ class _AuthGateState extends State<AuthGate> {
     return true;
   }
 
+  Future<void> pickRegistrationPhoto() async {
+    try {
+      final picked = await ImagePicker().pickImage(
+        source: ImageSource.gallery, imageQuality: 72, maxWidth: 720, maxHeight: 720);
+      if (picked == null) return;
+      final bytes = await picked.readAsBytes();
+      final decoded = img.decodeImage(bytes);
+      if (decoded == null) { showMessage('تعذر قراءة الصورة. جرّب صورة أخرى.'); return; }
+      final resized = img.copyResize(decoded,
+        width: decoded.width > decoded.height ? 720 : null,
+        height: decoded.height >= decoded.width ? 720 : null);
+      final compressed = Uint8List.fromList(img.encodeJpg(resized, quality: 68));
+      if (compressed.length > 480000) { showMessage('الصورة كبيرة. اختر صورة أصغر.'); return; }
+      if (mounted) setState(() => selectedPhotoBytes = compressed);
+    } catch (_) { showMessage('تعذر اختيار الصورة. حاول مرة أخرى.'); }
+  }
+
   Future<void> createAccount() async {
     if (busy || !validateIdentity(needsName: true)) return;
     setState(() { busy = true; errorText = null; });
@@ -302,10 +319,16 @@ class _AuthGateState extends State<AuthGate> {
     try {
       // Create the authenticated user first: Firestore rules require auth
       // before the usernames collection can be read.
-      final password = await askPassword(confirm: true);
-      if (password == null) return;
+      if (passwordController.text.length < 6) {
+        showMessage('كلمة المرور يجب أن تكون 6 أحرف على الأقل.');
+        return;
+      }
+      if (gradeController.text.trim().isEmpty) {
+        showMessage('اكتب الصف الدراسي.');
+        return;
+      }
       final credential = await FirebaseAuth.instance.createUserWithEmailAndPassword(
-        email: emailFor(handle), password: password);
+        email: emailFor(handle), password: passwordController.text);
       final user = credential.user!;
       newlyCreatedUser = user;
       await user.updateDisplayName(nameController.text.trim());
@@ -318,8 +341,9 @@ class _AuthGateState extends State<AuthGate> {
         tx.set(usernameRef, {'uid': user.uid});
         tx.set(db.collection('profiles').doc(user.uid), {
           'uid': user.uid, 'username': handle, 'usernameLower': handle,
-          'displayName': nameController.text.trim(), 'schoolGrade': '',
-          'photoUrl': null, 'createdAt': FieldValue.serverTimestamp(),
+          'displayName': nameController.text.trim(), 'schoolGrade': gradeController.text.trim(),
+          'photoUrl': selectedPhotoBytes == null ? null : 'data:image/jpeg;base64,${base64Encode(selectedPhotoBytes!)}',
+          'createdAt': FieldValue.serverTimestamp(),
           'totalSeconds': 0,
         });
       });
@@ -345,10 +369,12 @@ class _AuthGateState extends State<AuthGate> {
     if (busy || !validateIdentity(needsName: false)) return;
     setState(() { busy = true; errorText = null; });
     try {
-      final password = await askPassword(confirm: false);
-      if (password == null) return;
+      if (passwordController.text.length < 6) {
+        showMessage('اكتب كلمة المرور الصحيحة.');
+        return;
+      }
       await FirebaseAuth.instance.signInWithEmailAndPassword(
-        email: emailFor(handle), password: password);
+        email: emailFor(handle), password: passwordController.text);
     } on FirebaseAuthException catch (e) {
       showMessage(e.code == 'user-not-found' || e.code == 'wrong-password' || e.code == 'invalid-credential'
         ? 'اسم المستخدم أو كلمة المرور غير صحيحة.'
